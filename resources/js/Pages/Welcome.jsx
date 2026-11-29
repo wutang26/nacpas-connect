@@ -2,9 +2,16 @@
 import { Head, Link } from '@inertiajs/react';
 import './Welcome.css';
 
-export default function Welcome({ canLogin, canRegister }) {
+export default function Welcome({
+    canLogin,
+    canRegister,
+    platformStats = {
+        organizations: 0,
+        sites: 0,
+        customers: 0,
+    },
+}) {
     // Site ya majaribio kwa sasa.
-    // Baadaye tutafanya iwe dynamic kulingana na Site husika.
     const portalUrl = '/portal/nacpas-main-site';
 
     const features = [
@@ -51,6 +58,7 @@ export default function Welcome({ canLogin, canRegister }) {
             <Head title="NACPAS Connect - Smart WiFi Management" />
 
             <div className="welcome-page">
+
                 {/* NAVIGATION */}
                 <header className="welcome-navbar">
                     <div className="welcome-nav-container">
@@ -183,27 +191,47 @@ export default function Welcome({ canLogin, canRegister }) {
                                             <small>OVERVIEW</small>
                                             <h3>Dashboard</h3>
                                         </div>
+
                                         <span className="preview-date">
                                             Platform Overview
                                         </span>
                                     </div>
 
+                                    {/* LIVE DATABASE STATISTICS */}
                                     <div className="preview-stats">
                                         <div className="preview-stat">
                                             <span>Organizations</span>
-                                            <strong>120+</strong>
+
+                                            <strong>
+                                                {Number(
+                                                    platformStats.organizations
+                                                ).toLocaleString()}
+                                            </strong>
+
                                             <small>Managed businesses</small>
                                         </div>
 
                                         <div className="preview-stat">
                                             <span>Hotspot Sites</span>
-                                            <strong>350+</strong>
+
+                                            <strong>
+                                                {Number(
+                                                    platformStats.sites
+                                                ).toLocaleString()}
+                                            </strong>
+
                                             <small>Connected locations</small>
                                         </div>
 
                                         <div className="preview-stat">
                                             <span>WiFi Customers</span>
-                                            <strong>12K+</strong>
+
+                                            <strong>
+                                                {Number(
+                                                    platformStats.customers
+                                                ).toLocaleString()}
+                                            </strong>
+
                                             <small>Customer accounts</small>
                                         </div>
                                     </div>
@@ -214,48 +242,48 @@ export default function Welcome({ canLogin, canRegister }) {
                                             <span>System overview</span>
                                         </div>
 
-                                        
-                                <div className="network-illustration">
-                                    {/* CONNECTION LINES */}
-                                    <div className="network-line line-one"></div>
-                                    <div className="network-line line-two"></div>
-                                    <div className="network-line line-three"></div>
-                                    <div className="network-line line-four"></div>
+                                        <div className="network-illustration">
 
-                                    {/* CENTRAL WIFI */}
-                                    <div className="network-center">
-                                        <div className="wifi-pulse pulse-one"></div>
-                                        <div className="wifi-pulse pulse-two"></div>
-                                        <div className="wifi-pulse pulse-three"></div>
+                                            {/* CONNECTION LINES */}
+                                            <div className="network-line line-one"></div>
+                                            <div className="network-line line-two"></div>
+                                            <div className="network-line line-three"></div>
+                                            <div className="network-line line-four"></div>
 
-                                        <div className="wifi-center-content">
-                                            <span className="wifi-symbol">⌁</span>
-                                            <strong>WiFi</strong>
-                                            <small>
-                                                <span className="wifi-online-dot"></span>
-                                                Connected
-                                            </small>
+                                            {/* CENTRAL WIFI */}
+                                            <div className="network-center">
+                                                <div className="wifi-pulse pulse-one"></div>
+                                                <div className="wifi-pulse pulse-two"></div>
+                                                <div className="wifi-pulse pulse-three"></div>
+
+                                                <div className="wifi-center-content">
+                                                    <span className="wifi-symbol">⌁</span>
+                                                    <strong>WiFi</strong>
+
+                                                    <small>
+                                                        <span className="wifi-online-dot"></span>
+                                                        Connected
+                                                    </small>
+                                                </div>
+                                            </div>
+
+                                            {/* CONNECTED DEVICES */}
+                                            <div className="network-node node-one">
+                                                <span>📱</span>
+                                            </div>
+
+                                            <div className="network-node node-two">
+                                                <span>💻</span>
+                                            </div>
+
+                                            <div className="network-node node-three">
+                                                <span>📡</span>
+                                            </div>
+
+                                            <div className="network-node node-four">
+                                                <span>📲</span>
+                                            </div>
                                         </div>
-                                    </div>
-
-                                    {/* CONNECTED DEVICES */}
-                                    <div className="network-node node-one">
-                                        <span>📱</span>
-                                    </div>
-
-                                    <div className="network-node node-two">
-                                        <span>💻</span>
-                                    </div>
-
-                                    <div className="network-node node-three">
-                                        <span>📡</span>
-                                    </div>
-
-                                    <div className="network-node node-four">
-                                        <span>📲</span>
-                                    </div>
-                                </div>
-
                                     </div>
 
                                     <div className="preview-footer">
@@ -289,9 +317,11 @@ export default function Welcome({ canLogin, canRegister }) {
                     <div className="welcome-section-container">
                         <div className="section-heading">
                             <span>OUR PLATFORM</span>
+
                             <h2>
                                 Everything You Need to Manage Your WiFi Business
                             </h2>
+
                             <p>
                                 Powerful tools designed to simplify your
                                 internet business operations.
@@ -317,6 +347,7 @@ export default function Welcome({ canLogin, canRegister }) {
                 {/* ABOUT */}
                 <section className="welcome-about" id="about">
                     <div className="welcome-section-container about-container">
+
                         <div className="about-content">
                             <span>BUILT FOR INTERNET BUSINESSES</span>
 
@@ -352,19 +383,102 @@ export default function Welcome({ canLogin, canRegister }) {
                             )}
                         </div>
 
+                        {/* SUBSCRIPTION PLANS */}
                         <div className="about-visual">
-                            <div className="about-circle circle-one"></div>
-                            <div className="about-circle circle-two"></div>
+                            <div className="subscription-plans-card">
 
-                            <div className="about-main-card">
-                                <img
-                                    src="/images/logo.png"
-                                    alt="NACPAS Connect"
-                                />
-                                <h3>NACPASI Connect</h3>
-                                <p>Connect. Manage. Grow.</p>
-                                <div className="about-wifi-icon">⌁</div>
-                                <span>SMART WIFI PLATFORM</span>
+                                <div className="plans-header">
+                                    <span>✦ NACPASI SUBSCRIPTIONS</span>
+
+                                    <h3>Choose Your Plan</h3>
+
+                                    <p>
+                                        Flexible plans designed for your WiFi business.
+                                    </p>
+                                </div>
+
+                                <div className="subscription-plan">
+                                    <div className="plan-top">
+                                        <div>
+                                            <h4>Starter</h4>
+                                            <span>For small WiFi businesses</span>
+                                        </div>
+
+                                        <span className="plan-label">
+                                            STARTER
+                                        </span>
+                                    </div>
+
+                                    <div className="plan-price">
+                                        <strong>Flexible</strong>
+                                        <span>Contact for pricing</span>
+                                    </div>
+
+                                    <ul>
+                                        <li>✓ WiFi site management</li>
+                                        <li>✓ Internet package management</li>
+                                        <li>✓ Customer management</li>
+                                        <li>✓ Basic reports</li>
+                                    </ul>
+                                </div>
+
+                                <div className="subscription-plan plan-featured">
+                                    <div className="plan-top">
+                                        <div>
+                                            <h4>Business</h4>
+                                            <span>For growing WiFi businesses</span>
+                                        </div>
+
+                                        <span className="plan-label popular">
+                                            POPULAR
+                                        </span>
+                                    </div>
+
+                                    <div className="plan-price">
+                                        <strong>Flexible</strong>
+                                        <span>Contact for pricing</span>
+                                    </div>
+
+                                    <ul>
+                                        <li>✓ Multiple site management</li>
+                                        <li>✓ Payment and subscription tracking</li>
+                                        <li>✓ Network monitoring</li>
+                                        <li>✓ Advanced reports</li>
+                                    </ul>
+                                </div>
+
+                                <div className="subscription-plan">
+                                    <div className="plan-top">
+                                        <div>
+                                            <h4>Enterprise</h4>
+                                            <span>For large WiFi operations</span>
+                                        </div>
+
+                                        <span className="plan-label">
+                                            CUSTOM
+                                        </span>
+                                    </div>
+
+                                    <div className="plan-price">
+                                        <strong>Custom</strong>
+                                        <span>Contact our team</span>
+                                    </div>
+
+                                    <ul>
+                                        <li>✓ Multiple organizations</li>
+                                        <li>✓ Advanced platform management</li>
+                                        <li>✓ Custom integrations</li>
+                                        <li>✓ Priority support</li>
+                                    </ul>
+                                </div>
+
+                                <div className="plans-footer">
+                                    <span>⌁</span>
+                                    <p>
+                                        NACPASI Connect · Connect. Manage. Grow.
+                                    </p>
+                                </div>
+
                             </div>
                         </div>
                     </div>
@@ -436,6 +550,7 @@ export default function Welcome({ canLogin, canRegister }) {
                             <Link href={portalUrl}>
                                 📶 WiFi Portal
                             </Link>
+
                             {canLogin && (
                                 <Link href="/login">Sign In</Link>
                             )}

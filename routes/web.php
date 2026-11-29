@@ -29,6 +29,9 @@ use App\Http\Controllers\Admin\VoucherAgentPurchaseController;
 use App\Http\Controllers\Admin\VoucherReportController;
 use App\Http\Controllers\Admin\VoucherDashboardController;
 use App\Http\Controllers\Agent\VoucherAgentDashboardController;
+use App\Models\Organization;
+use App\Models\Site;
+use App\Models\Customer;
 use Inertia\Inertia;
 
 Route::get('/', function () {
@@ -56,6 +59,24 @@ Route::middleware('auth')->group(function () {
     Route::resource('wifi-networks', WifiNetworkController::class)
     ->except(['show'])
     ->middleware('verified');
+});
+
+
+//Welcome page Real Data Counter
+
+Route::get('/', function () {
+    return Inertia::render('Welcome', [
+        'canLogin' => Route::has('login'),
+        'canRegister' => Route::has('register'),
+        'laravelVersion' => Application::VERSION,
+        'phpVersion' => PHP_VERSION,
+
+        'platformStats' => [
+            'organizations' => Organization::count(),
+            'sites' => Site::count(),
+            'customers' => Customer::count(),
+        ],
+    ]);
 });
 
 /*

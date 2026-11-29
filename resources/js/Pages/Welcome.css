@@ -2595,3 +2595,180 @@ html {
         animation: none !important;
     }
 }
+
+/* =========================================
+   NACPASI SUBSCRIPTION PLANS
+========================================= */
+
+.subscription-plans-card {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 470px;
+    margin: auto;
+    padding: 27px;
+    background: #ffffff;
+    border: 1px solid #e5eee8;
+    border-radius: 22px;
+    box-shadow: 0 20px 55px rgba(18, 61, 43, 0.12);
+}
+
+.plans-header {
+    margin-bottom: 20px;
+}
+
+.plans-header > span {
+    display: inline-block;
+    color: #218653;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    margin-bottom: 9px;
+}
+
+.plans-header h3 {
+    color: #123d2b;
+    font-size: 25px;
+    font-weight: 800;
+    margin: 0 0 6px;
+}
+
+.plans-header p {
+    color: #718078;
+    font-size: 13px;
+    margin: 0;
+    line-height: 1.6;
+}
+
+.subscription-plan {
+    padding: 16px;
+    margin-bottom: 12px;
+    border: 1px solid #e7eee9;
+    border-radius: 14px;
+    background: #ffffff;
+    transition: all 0.25s ease;
+}
+
+.subscription-plan:hover {
+    border-color: #218653;
+    transform: translateY(-2px);
+}
+
+.plan-featured {
+    background: #f2faf5;
+    border: 1.5px solid #218653;
+    box-shadow: 0 6px 18px rgba(33, 134, 83, 0.08);
+}
+
+.plan-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.plan-top h4 {
+    color: #123d2b;
+    font-size: 16px;
+    font-weight: 800;
+    margin: 0 0 4px;
+}
+
+.plan-top span:not(.plan-label) {
+    color: #849188;
+    font-size: 11px;
+}
+
+.plan-label {
+    padding: 5px 9px;
+    border-radius: 20px;
+    background: #edf4ef;
+    color: #218653;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .5px;
+}
+
+.plan-label.popular {
+    background: #218653;
+    color: #ffffff;
+}
+
+.plan-price {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 0;
+    margin-top: 8px;
+    border-bottom: 1px solid #e9efeb;
+}
+
+.plan-price strong {
+    color: #123d2b;
+    font-size: 19px;
+    font-weight: 800;
+}
+
+.plan-price span {
+    color: #849188;
+    font-size: 10px;
+}
+
+.subscription-plan ul {
+    list-style: none;
+    padding: 11px 0 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+}
+
+.subscription-plan ul li {
+    color: #52645a;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.plans-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+.plans-footer > span {
+    color: #218653;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.plans-footer p {
+    color: #718078;
+    font-size: 11px;
+    margin: 0;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .subscription-plans-card {
+        max-width: 100%;
+        padding: 19px;
+        margin-top: 25px;
+    }
+
+    .plans-header h3 {
+        font-size: 22px;
+    }
+
+    .subscription-plan ul {
+        grid-template-columns: 1fr;
+    }
+
+    .plan-price {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+    }
+}
