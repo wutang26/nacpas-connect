@@ -18,7 +18,7 @@ class ProcessNetworkCommand implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries = 3;
+    public int $tries = 5;
 
     public array $backoff = [10, 30, 60];
 
@@ -27,8 +27,6 @@ class ProcessNetworkCommand implements ShouldQueue
     public function __construct(
         public int $commandId
     ) {
-        //
-        // No retryUntil(): jobs must not expire while waiting in the queue.
     }
 
     public function handle(
@@ -41,6 +39,10 @@ class ProcessNetworkCommand implements ShouldQueue
     {
         $message = $exception->getMessage();
 
+        /*
+         * Pending means the processor did not claim the command.
+         * It is safe to mark it failed.
+         */
         NetworkCommand::query()
             ->whereKey($this->commandId)
             ->where('status', 'pending')
@@ -50,6 +52,10 @@ class ProcessNetworkCommand implements ShouldQueue
                     'Queue job failed before network command execution: ' . $message,
             ]);
 
+        /*
+         * Processing means the controller request may have been sent.
+         * Never automatically resend an uncertain command.
+         */
         NetworkCommand::query()
             ->whereKey($this->commandId)
             ->where('status', 'processing')
