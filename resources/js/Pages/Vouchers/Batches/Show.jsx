@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
@@ -17,11 +17,7 @@ export default function Show({
 
     const [selectedIds, setSelectedIds] = useState([]);
     const [paperWidth, setPaperWidth] = useState('58');
-    const [previewUrl, setPreviewUrl] = useState('');
-    const [previewIds, setPreviewIds] = useState(null);
-    const [previewOpen, setPreviewOpen] = useState(false);
 
-    const previewFrameRef = useRef(null);
 
     const toggleVoucher = (id) => {
         setSelectedIds(current =>
@@ -35,7 +31,6 @@ export default function Show({
         const params = new URLSearchParams();
 
         params.set('width', paperWidth);
-        params.set('embedded', '1');
 
         if (ids?.length) {
             ids.forEach(id => params.append('ids[]', id));
@@ -45,28 +40,20 @@ export default function Show({
     };
 
     const previewVouchers = (ids = null) => {
-        setPreviewIds(ids);
         const url = buildPreviewUrl(ids);
 
-        setPreviewUrl(url);
-        setPreviewOpen(true);
-    };
+        // Open the protected print page as a top-level page,
+        // not inside an iframe.
+        const printWindow = window.open(url, '_blank');
 
-    const printPreview = () => {
-        const frame = previewFrameRef.current;
-
-        if (!frame?.contentWindow) {
-            window.alert('Preview bado haijafunguka. Tafadhali subiri kidogo.');
+        if (!printWindow) {
+            window.alert(
+                'Browser imezuia kufungua preview. Ruhusu pop-ups kwa nacpasi.co.tz kisha jaribu tena.'
+            );
             return;
         }
 
-        frame.contentWindow.focus();
-        frame.contentWindow.print();
-    };
-
-    const closePreview = () => {
-        setPreviewOpen(false);
-        setPreviewUrl('');
+        printWindow.focus();
     };
 
     const closeBatch = () => {
@@ -267,93 +254,7 @@ export default function Show({
                         </div>
                     </div>
 
-                    {/* Embedded preview inside AuthenticatedLayout */}
-                    {previewOpen && (
-                        <div
-                            className="v-panel-body"
-                            style={{ borderTop: '1px solid #e2e8f0' }}
-                        >
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    flexWrap: 'wrap',
-                                    gap: 12,
-                                    marginBottom: 16
-                                }}
-                            >
-                                <div>
-                                    <h2 style={{ margin: 0 }}>Voucher Print Preview</h2>
-                                    <p className="v-muted" style={{ margin: '5px 0 0' }}>
-                                        Preview yako iko ndani ya NACPASI Dashboard.
-                                        Hakikisha layout iko sawa kabla ya kuchapisha.
-                                    </p>
-                                </div>
-
-                                <div
-                                    className="v-actions"
-                                    style={{ flexWrap: 'wrap' }}
-                                >
-                                    <button
-                                        type="button"
-                                        className="v-button v-button-primary"
-                                        onClick={printPreview}
-                                    >
-                                        Print / Save as PDF
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        className="v-button v-button-light"
-                                        onClick={() => previewVouchers(previewIds)}
-                                    >
-                                        Refresh Preview
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        className="v-button v-button-danger"
-                                        onClick={closePreview}
-                                    >
-                                        Close Preview
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div
-                                style={{
-                                    width: '100%',
-                                    overflow: 'hidden',
-                                    border: '1px solid #dbe3df',
-                                    borderRadius: 10,
-                                    background: '#e9ecef'
-                                }}
-                            >
-                                <iframe
-                                    key={previewUrl}
-                                    ref={previewFrameRef}
-                                    src={previewUrl}
-                                    title="NACPASI Voucher Print Preview"
-                                    style={{
-                                        display: 'block',
-                                        width: '100%',
-                                        height: '1100px',
-                                        border: 0,
-                                        background: '#fff'
-                                    }}
-                                />
-                            </div>
-
-                            <div className="v-note" style={{ marginTop: 12 }}>
-                                Kwa A4, chagua Paper size: A4. Katika print dialog,
-                                chagua A4 na Portrait. Unaweza kuchagua Save as PDF.
-                                Kwa thermal printer, chagua 58mm au 80mm kulingana na printer yako.
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="v-table-wrap">
+<div className="v-table-wrap">
                         <table className="v-table">
                             <thead>
                                 <tr>
