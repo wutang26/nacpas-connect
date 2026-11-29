@@ -91,27 +91,50 @@ class HotspotController extends Controller
             }
 
             $sessionKey = 'wifi_portal_context_token:' . $site->id;
+            $sessionHash = hash('sha256', $sessionId);
+
             $sessionToken = $request->session()->get($sessionKey);
 
-            if (!$sessionToken) {
-                return null;
+            $context = null;
+
+            // First try the token already stored in the browser session.
+            if ($sessionToken) {
+                $context = WifiPortalContext::query()
+                    ->where('context_token', $sessionToken)
+                    ->where('site_id', $site->id)
+                    ->where('session_hash', $sessionHash)
+                    ->where('context_status', 'captured')
+                    ->where('expires_at', '>', now())
+                    ->whereNotNull('client_mac')
+                    ->whereNotNull('client_ip')
+                    ->first();
             }
 
-            $context = WifiPortalContext::query()
-                ->where('context_token', $sessionToken)
-                ->where('site_id', $site->id)
-                ->where('session_hash', hash('sha256', $sessionId))
-                ->where('context_status', 'captured')
-                ->where('expires_at', '>', now())
-                ->whereNotNull('client_mac')
-                ->whereNotNull('client_ip')
-                ->first();
+            // Recover the latest valid context if the session token is missing
+            // or stale, but only for this exact browser session and site.
+            if (!$context) {
+                $context = WifiPortalContext::query()
+                    ->where('site_id', $site->id)
+                    ->where('session_hash', $sessionHash)
+                    ->where('context_status', 'captured')
+                    ->where('expires_at', '>', now())
+                    ->whereNotNull('client_mac')
+                    ->whereNotNull('client_ip')
+                    ->latest('id')
+                    ->first();
+            }
 
             if (!$context) {
                 $request->session()->forget($sessionKey);
 
                 return null;
             }
+
+            // Restore the token into the current browser session.
+            $request->session()->put(
+                $sessionKey,
+                $context->context_token
+            );
 
             return $context->context_token;
         }
