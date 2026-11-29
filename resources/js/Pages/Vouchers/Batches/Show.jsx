@@ -136,6 +136,7 @@ export default function Show({ batch, vouchers, generatedCodes = [], statistics 
                                 >
                                     <option value="58">58mm</option>
                                     <option value="80">80mm</option>
+                                    <option value="a4">A4 - 12 vouchers per page</option>
                                 </select>
                             </label>
 

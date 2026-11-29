@@ -35,7 +35,7 @@ class VoucherPrintController extends Controller
         );
 
         $validated = $request->validate([
-            'width' => ['nullable', 'in:58,80'],
+            'width' => ['nullable', 'in:58,80,a4'],
             'ids' => ['sometimes', 'array', 'min:1', 'max:5000'],
             'ids.*' => ['required', 'integer', 'distinct'],
         ]);
@@ -86,7 +86,10 @@ class VoucherPrintController extends Controller
             'siteName' => $batch->site->name,
             'packageName' => $batch->package?->name ?? 'WiFi Access',
             'batchNumber' => $batch->batch_number,
-            'paperWidth' => (int) ($validated['width'] ?? 58),
+            'paperFormat' => $validated['width'] ?? '58',
+            'paperWidth' => in_array($validated['width'] ?? '58', ['58', '80'], true)
+                ? (int) ($validated['width'] ?? 58)
+                : 58,
             'vouchers' => $this->prepareVouchers(
                 $records,
                 url('/portal/' . rawurlencode($batch->site->slug))
@@ -111,7 +114,7 @@ class VoucherPrintController extends Controller
         );
 
         $validated = $request->validate([
-            'width' => ['nullable', 'in:58,80'],
+            'width' => ['nullable', 'in:58,80,a4'],
             'ids' => ['sometimes', 'array', 'min:1', 'max:5000'],
             'ids.*' => ['required', 'integer', 'distinct'],
         ]);
@@ -158,7 +161,10 @@ class VoucherPrintController extends Controller
             'siteName' => $agent->site->name,
             'packageName' => null,
             'batchNumber' => null,
-            'paperWidth' => (int) ($validated['width'] ?? 58),
+            'paperFormat' => $validated['width'] ?? '58',
+            'paperWidth' => in_array($validated['width'] ?? '58', ['58', '80'], true)
+                ? (int) ($validated['width'] ?? 58)
+                : 58,
             'vouchers' => $this->prepareVouchers(
                 $records,
                 url('/portal/' . rawurlencode($agent->site->slug))
