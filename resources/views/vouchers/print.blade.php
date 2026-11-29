@@ -299,10 +299,12 @@
     </style>
 </head>
 <body>
-    <div class="toolbar">
-        <button onclick="window.print()">Print / Save as PDF</button>
-        <button class="secondary" onclick="window.close()">Close</button>
-    </div>
+    @unless(request()->boolean('embedded'))
+        <div class="toolbar">
+            <button onclick="window.print()">Print / Save as PDF</button>
+            <button class="secondary" onclick="window.close()">Close</button>
+        </div>
+    @endunless
 
     @if(($paperFormat ?? '58') === 'a4')
         <main class="a4-paper">
