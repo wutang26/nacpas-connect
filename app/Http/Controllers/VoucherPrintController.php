@@ -34,6 +34,12 @@ class VoucherPrintController extends Controller
             'Batch iliyofungwa haiwezi kuchapishwa.'
         );
 
+        abort_if(
+            $batch->expires_at && $batch->expires_at->lessThanOrEqualTo(now()),
+            422,
+            'Batch hii imekwisha muda wake.'
+        );
+
         $validated = $request->validate([
             'width' => ['nullable', 'in:58,80,a4'],
             'ids' => ['sometimes', 'array', 'min:1', 'max:5000'],
@@ -47,6 +53,10 @@ class VoucherPrintController extends Controller
             ->whereNull('voucher_agent_id')
             ->whereNull('voucher_agent_purchase_id')
             ->whereNotNull('encrypted_code')
+            ->where(fn ($q) =>
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now())
+            )
             ->with([
                 'batch:id,batch_number',
                 'package:id,name',
@@ -124,6 +134,16 @@ class VoucherPrintController extends Controller
             ->where('site_id', $agent->site_id)
             ->where('status', 'assigned')
             ->whereNotNull('encrypted_code')
+            ->where(fn ($q) =>
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now())
+            )
+            ->whereHas('batch', fn ($q) =>
+                $q->where(fn ($expiry) =>
+                    $expiry->whereNull('expires_at')
+                        ->orWhere('expires_at', '>', now())
+                )
+            )
             ->whereHas('agentPurchase', fn ($q) =>
                 $q->where('status', 'paid')
             )

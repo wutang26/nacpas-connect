@@ -3,41 +3,29 @@
 namespace App\Services\Vouchers;
 
 use App\Models\Customer;
-use App\Models\NetworkIntegration;
 use App\Models\Package;
 use App\Models\Site;
 use App\Models\Subscription;
 use App\Models\Voucher;
 use App\Models\VoucherRedemption;
-use App\Models\WifiPortalContext;
-use App\Models\WifiSession;
-use App\Services\Network\NetworkCommandService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 class VoucherRedemptionService
 {
     public function redeem(
         Site $site,
         string $code,
-        string $phone,
-        string $contextToken,
-        string $sessionId
+        string $phone
     ): array {
         $canonicalCode = $this->normalizeCode($code);
         $phone = $this->normalizePhone($phone);
 
-        $sessionHash = hash('sha256', $sessionId);
-
         $result = DB::transaction(function () use (
             $site,
             $canonicalCode,
-            $phone,
-            $contextToken,
-            $sessionHash
+            $phone
         ) {
             $lockedSite = Site::query()
                 ->with('organization')
@@ -54,25 +42,6 @@ class VoucherRedemptionService
                 ]);
             }
 
-            $context = WifiPortalContext::query()
-                ->where('context_token', $contextToken)
-                ->where('site_id', $lockedSite->id)
-                ->where('session_hash', $sessionHash)
-                ->where('context_status', 'captured')
-                ->where('expires_at', '>', now())
-                ->lockForUpdate()
-                ->first();
-
-            if (
-                ! $context ||
-                empty($context->client_mac) ||
-                empty($context->client_ip)
-            ) {
-                throw ValidationException::withMessages([
-                    'voucher_code' =>
-                        'Taarifa za kifaa hazijathibitishwa au zimeisha muda. Fungua upya ukurasa wa WiFi.',
-                ]);
-            }
 
             /*
              * Lock order must match VoucherAgentPurchaseService:
@@ -212,23 +181,6 @@ class VoucherRedemptionService
                 ]);
             }
 
-            $clientMac = strtoupper(
-                str_replace('-', ':', trim($context->client_mac))
-            );
-
-            if (! preg_match('/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/', $clientMac)) {
-                throw ValidationException::withMessages([
-                    'voucher_code' => 'MAC address iliyopokelewa kutoka Omada si sahihi.',
-                ]);
-            }
-
-            $clientIp = trim((string) $context->client_ip);
-
-            if (! filter_var($clientIp, FILTER_VALIDATE_IP)) {
-                throw ValidationException::withMessages([
-                    'voucher_code' => 'IP address iliyopokelewa kutoka Omada si sahihi.',
-                ]);
-            }
 
             $customer = Customer::query()
                 ->where('site_id', $lockedSite->id)
@@ -296,19 +248,6 @@ class VoucherRedemptionService
                 'activated_at' => $now,
             ]);
 
-            $wifiSession = WifiSession::create([
-                'site_id' => $lockedSite->id,
-                'subscription_id' => $subscription->id,
-                'customer_id' => $customer->id,
-                'client_mac' => $clientMac,
-                'client_ip' => $clientIp,
-                'started_at' => null,
-                'expires_at' => $expiresAt,
-                'ended_at' => null,
-                'bytes_in' => 0,
-                'bytes_out' => 0,
-                'status' => 'pending',
-            ]);
 
             VoucherRedemption::create([
                 'voucher_id' => $voucher->id,
@@ -318,9 +257,9 @@ class VoucherRedemptionService
                 'voucher_agent_id' => $voucher->voucher_agent_id,
                 'customer_id' => $customer->id,
                 'subscription_id' => $subscription->id,
-                'wifi_session_id' => $wifiSession->id,
-                'client_mac' => $clientMac,
-                'client_ip' => $clientIp,
+                'wifi_session_id' => null,
+                'client_mac' => null,
+                'client_ip' => null,
                 'redeemed_at' => $now,
             ]);
 
@@ -329,55 +268,14 @@ class VoucherRedemptionService
                 'redeemed_at' => $now,
             ]);
 
-            $context->update([
-                'subscription_id' => $subscription->id,
-                'wifi_session_id' => $wifiSession->id,
-                'context_status' => 'consumed',
-            ]);
 
             return [
                 'subscription' => $subscription,
-                'wifi_session' => $wifiSession,
                 'access_token' => $accessToken,
-                'site_id' => $lockedSite->id,
             ];
         }, 3);
 
-        /*
-         * Network authorization is deliberately outside the redemption
-         * transaction. A network failure must not undo a valid voucher
-         * redemption or create a second redemption on retry.
-         */
-        $commandStatus = 'not_configured';
-
-        $integration = NetworkIntegration::query()
-            ->where('site_id', $result['site_id'])
-            ->where('provider', 'omada')
-            ->where('status', 'active')
-            ->first();
-
-        if ($integration) {
-            try {
-                $command = app(NetworkCommandService::class)
-                    ->authorizeClient($integration, $result['wifi_session']);
-
-                $commandStatus = $command->status;
-            } catch (Throwable $exception) {
-                Log::warning('Voucher redeemed but network authorization could not be queued.', [
-                    'wifi_session_id' => $result['wifi_session']->id,
-                    'exception' => class_basename($exception),
-                ]);
-
-                $commandStatus = 'not_queued';
-            }
-        }
-
-        return [
-            'subscription' => $result['subscription'],
-            'wifi_session' => $result['wifi_session'],
-            'access_token' => $result['access_token'],
-            'command_status' => $commandStatus,
-        ];
+        return $result;
     }
 
     private function normalizeCode(string $code): string

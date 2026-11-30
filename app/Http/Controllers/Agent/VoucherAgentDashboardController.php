@@ -107,6 +107,10 @@ class VoucherAgentDashboardController extends Controller
                         ->whereNull('voucher_agent_id')
                         ->whereNull('voucher_agent_purchase_id'),
             ])
+            ->withSum([
+                'purchases as pending_reserved_stock' => fn ($q) =>
+                    $q->where('status', 'pending'),
+            ], 'quantity')
             ->orderByDesc('created_at')
             ->get([
                 'id',
@@ -118,6 +122,15 @@ class VoucherAgentDashboardController extends Controller
                 'currency',
                 'expires_at',
             ]);
+
+        $batches->each(function ($batch) {
+            $available = (int) $batch->available_stock;
+            $reserved = (int) ($batch->pending_reserved_stock ?? 0);
+
+            $batch->available_stock = max(0, $available - $reserved);
+
+            unset($batch->pending_reserved_stock);
+        });
 
         return Inertia::render('VoucherAgent/Batches', [
             'agent' => $agent,

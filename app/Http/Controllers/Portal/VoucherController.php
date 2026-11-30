@@ -32,41 +32,26 @@ class VoucherController extends Controller
                 'string',
                 'max:30',
             ],
-            'context_token' => [
-                'required',
-                'uuid',
-            ],
         ]);
 
         $result = $redemptionService->redeem(
             $site,
             $validated['voucher_code'],
-            $validated['phone'],
-            $validated['context_token'],
-            $request->session()->getId()
+            $validated['phone']
         );
 
         /*
-         * Keep the original token server-side, never in the URL
-         * or Inertia response.
+         * Keep the original access token server-side.
+         * Never expose it in the URL or Inertia response.
          */
         $request->session()->put(
             "subscription_access_tokens.{$site->id}.voucher.{$result['subscription']->reference}",
             $result['access_token']
         );
-        $message = match ($result['command_status']) {
-            'pending', 'processing' =>
-                'Voucher imekubaliwa. Ombi la kuidhinisha kifaa limetumwa kwenye mfumo wa mtandao.',
-            'succeeded' =>
-                'Voucher imekubaliwa na ombi la kuidhinisha kifaa limekamilika.',
-            'unknown' =>
-                'Voucher imekubaliwa, lakini hali ya kuidhinisha kifaa haijathibitishwa. Tafadhali subiri au wasiliana na msimamizi.',
-            'not_configured' =>
-                'Voucher imekubaliwa. Muunganisho wa mtandao wa eneo hili haujawa tayari.',
-            default =>
-                'Voucher imekubaliwa, lakini ombi la kuidhinisha kifaa halikuweza kutumwa. Tafadhali wasiliana na msimamizi.',
-        };
 
-        return back()->with('success', $message);
+        return back()->with(
+            'success',
+            'Voucher imekubaliwa na kifurushi chako kimeanzishwa. Unaweza kuendelea kulingana na utaratibu wa mtandao wa eneo hili.'
+        );
     }
 }

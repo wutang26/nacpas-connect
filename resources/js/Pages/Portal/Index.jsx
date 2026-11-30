@@ -111,7 +111,6 @@ export default function Index({
     } = useForm({
         voucher_code: '',
         phone: '',
-        context_token: contextToken || '',
     });
 
     // Read a voucher code embedded in the QR URL fragment.
@@ -192,7 +191,6 @@ export default function Index({
         event.preventDefault();
 
         if (
-            !contextToken ||
             !voucherCodeValid ||
             !voucherPhoneValid ||
             voucherProcessing
@@ -537,15 +535,6 @@ export default function Index({
                             </div>
                         )}
 
-                        {!contextToken && (
-                            <div className="voucher-alert voucher-alert-warning" role="alert">
-                                <span className="voucher-alert-icon">!</span>
-                                <p>
-                                    Taarifa za kifaa hazijapatikana. Tafadhali
-                                    fungua upya ukurasa huu kupitia mtandao wa WiFi.
-                                </p>
-                            </div>
-                        )}
 
                         <form
                             className="voucher-form"
@@ -619,17 +608,10 @@ export default function Index({
                                 )}
                             </div>
 
-                            <input
-                                type="hidden"
-                                name="context_token"
-                                value={voucherData.context_token}
-                            />
-
                             <button
                                 type="submit"
                                 className="voucher-submit-button"
                                 disabled={
-                                    !contextToken ||
                                     !voucherCodeValid ||
                                     !voucherPhoneValid ||
                                     voucherProcessing

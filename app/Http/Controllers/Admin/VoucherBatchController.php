@@ -10,6 +10,7 @@ use App\Models\VoucherBatch;
 use App\Services\Vouchers\VoucherBatchService;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -54,8 +55,14 @@ class VoucherBatchController extends Controller
             ->orderBy('name')
             ->get(['id', 'organization_id', 'name', 'code']);
 
+        abort_if(
+            $sites->isEmpty(),
+            403,
+            'Huna Site unayoruhusiwa kusimamia.'
+        );
+
         $selectedSiteId = $request->integer('site_id')
-            ?: $sites->first()?->id;
+            ?: $sites->first()->id;
 
         abort_if(
             $selectedSiteId && !$sites->contains('id', $selectedSiteId),
@@ -242,15 +249,27 @@ class VoucherBatchController extends Controller
             ->whereKey($batch->site_id)
             ->firstOrFail();
 
-        abort_if($batch->status === 'closed', 422, 'Batch tayari imefungwa.');
+        DB::transaction(function () use ($batch) {
+            $lockedBatch = VoucherBatch::query()
+                ->lockForUpdate()
+                ->findOrFail($batch->id);
 
-        abort_if(
-            $batch->purchases()->where('status', 'pending')->exists(),
-            422,
-            'Batch haiwezi kufungwa wakati kuna maombi ya agent yanayosubiri malipo.'
-        );
+            abort_if(
+                $lockedBatch->status === 'closed',
+                422,
+                'Batch tayari imefungwa.'
+            );
 
-        $batch->update(['status' => 'closed']);
+            abort_if(
+                $lockedBatch->purchases()
+                    ->where('status', 'pending')
+                    ->exists(),
+                422,
+                'Batch haiwezi kufungwa wakati kuna maombi ya agent yanayosubiri malipo.'
+            );
+
+            $lockedBatch->update(['status' => 'closed']);
+        }, 3);
 
         return back()->with('success', 'Voucher batch imefungwa.');
     }

@@ -592,7 +592,7 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('/batches/{batch}/print', [VoucherPrintController::class, 'batch'])
             ->whereNumber('batch')
-            ->middleware('permission:voucher.management.view')
+            ->middleware('permission:voucher.management.manage')
             ->name('batches.print');
 
         Route::patch('/batches/{batch}/close', [VoucherBatchController::class, 'close'])
