@@ -3,18 +3,13 @@
 namespace App\Services\Network;
 
 use App\Models\Subscription;
+use App\Models\VoucherRedemption;
 use App\Models\WifiSession;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class DeviceClaimService
 {
-    /**
-     * Register a verified client device against a paid subscription.
-     *
-     * The caller must obtain the MAC/IP from a trusted network source.
-     * This service does not assume any Omada callback parameters.
-     */
     public function claim(
         string $accessToken,
         string $clientMac,
@@ -37,10 +32,6 @@ class DeviceClaimService
             $clientMac,
             $clientIp
         ) {
-            /*
-             * Lock the subscription so simultaneous claims for the
-             * same subscription are serialized on supported databases.
-             */
             $subscription = Subscription::query()
                 ->where('access_token_hash', $tokenHash)
                 ->lockForUpdate()
@@ -67,25 +58,40 @@ class DeviceClaimService
                 );
             }
 
-            /*
-             * A successful payment must have a confirmed paid_at value.
-             * Checkout initiation alone is not payment confirmation.
-             */
+            $snapshot = $subscription->package_snapshot ?? [];
+            $isVoucher = ($snapshot['purchase_method'] ?? null) === 'voucher';
+
             $hasConfirmedPayment = $subscription->payments()
                 ->where('status', 'successful')
                 ->whereNotNull('paid_at')
                 ->exists();
 
-            if (! $hasConfirmedPayment) {
+            if (! $hasConfirmedPayment && $isVoucher) {
+                $voucherId = (int) ($snapshot['voucher_id'] ?? 0);
+
+                $hasValidRedemption = VoucherRedemption::query()
+                    ->where('subscription_id', $subscription->id)
+                    ->where('site_id', $subscription->site_id)
+                    ->where('customer_id', $subscription->customer_id)
+                    ->where('package_id', $subscription->package_id)
+                    ->where('voucher_id', $voucherId)
+                    ->whereHas('voucher', function ($query) use ($subscription) {
+                        $query->where('status', 'redeemed')
+                            ->where('site_id', $subscription->site_id);
+                    })
+                    ->exists();
+
+                if (! $hasValidRedemption) {
+                    throw new InvalidArgumentException(
+                        'The voucher redemption could not be verified.'
+                    );
+                }
+            } elseif (! $hasConfirmedPayment) {
                 throw new InvalidArgumentException(
                     'The subscription does not have a confirmed successful payment.'
                 );
             }
 
-            /*
-             * Always use the device limit captured at purchase time.
-             */
-            $snapshot = $subscription->package_snapshot ?? [];
             $deviceLimit = (int) ($snapshot['device_limit'] ?? 0);
 
             if ($deviceLimit < 1) {
@@ -94,10 +100,6 @@ class DeviceClaimService
                 );
             }
 
-            /*
-             * Idempotency: the same MAC on this subscription returns
-             * its existing session instead of creating another one.
-             */
             $existingSession = $subscription->wifiSessions()
                 ->where('client_mac', $clientMac)
                 ->first();
@@ -106,10 +108,6 @@ class DeviceClaimService
                 return $existingSession;
             }
 
-            /*
-             * Count all previously registered MAC addresses.
-             * Disconnected sessions remain registered devices.
-             */
             $registeredDevices = $subscription->wifiSessions()
                 ->whereNotNull('client_mac')
                 ->count();
@@ -120,10 +118,6 @@ class DeviceClaimService
                 );
             }
 
-            /*
-             * Create a pending session. Network authorization is a
-             * separate operation and is intentionally not performed here.
-             */
             return WifiSession::create([
                 'site_id' => $subscription->site_id,
                 'subscription_id' => $subscription->id,
@@ -140,18 +134,11 @@ class DeviceClaimService
         }, 3);
     }
 
-    /**
-     * Normalize and validate a standard EUI-48 MAC address.
-     */
     private function normalizeMac(string $mac): string
     {
-        $mac = strtoupper(trim($mac));
-        $mac = str_replace('-', ':', $mac);
+        $mac = strtoupper(str_replace('-', ':', trim($mac)));
 
-        if (! preg_match(
-            '/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/',
-            $mac
-        )) {
+        if (! preg_match('/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/', $mac)) {
             throw new InvalidArgumentException(
                 'A valid client MAC address is required.'
             );
@@ -160,9 +147,6 @@ class DeviceClaimService
         return $mac;
     }
 
-    /**
-     * Validate an optional IPv4 or IPv6 client address.
-     */
     private function normalizeIp(?string $ip): ?string
     {
         if ($ip === null || trim($ip) === '') {

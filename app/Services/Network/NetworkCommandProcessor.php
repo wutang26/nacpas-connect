@@ -4,6 +4,7 @@ namespace App\Services\Network;
 
 use App\Jobs\ProcessNetworkCommand;
 use App\Models\NetworkCommand;
+use App\Models\WifiPortalContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -27,7 +28,7 @@ class NetworkCommandProcessor
                 'wifiSession',
             ])->findOrFail($commandId);
 
-            // Terminal states must never be executed again.
+            // Never execute a terminal command again.
             if (in_array($command->status, [
                 'succeeded',
                 'failed',
@@ -36,17 +37,11 @@ class NetworkCommandProcessor
                 return;
             }
 
-            // Validate local prerequisites before contacting the controller.
             if (!$command->integration || !$command->wifiSession) {
-                NetworkCommand::query()
-                    ->whereKey($commandId)
-                    ->where('status', 'pending')
-                    ->update([
-                        'status' => 'failed',
-                        'error_message' =>
-                            'Network integration or WiFi session could not be found.',
-                        'executed_at' => now(),
-                    ]);
+                $this->failBeforeExecution(
+                    $commandId,
+                    'Network integration or WiFi session could not be found.'
+                );
 
                 return;
             }
@@ -55,24 +50,18 @@ class NetworkCommandProcessor
                 'authorize_client',
                 'disconnect_client',
             ], true)) {
-                NetworkCommand::query()
-                    ->whereKey($commandId)
-                    ->where('status', 'pending')
-                    ->update([
-                        'status' => 'failed',
-                        'error_message' =>
-                            'Unsupported network command type.',
-                        'executed_at' => now(),
-                    ]);
+                $this->failBeforeExecution(
+                    $commandId,
+                    'Unsupported network command type.'
+                );
 
                 return;
             }
 
             /*
-             * Claim only pending commands.
-             *
-             * A command already in processing means a previous execution
-             * may have reached the controller. Never send it again.
+             * Claim the command exactly once.
+             * A previously processing command has an uncertain outcome
+             * and must never be sent to Omada again automatically.
              */
             $claimed = DB::transaction(function () use ($commandId) {
                 $lockedCommand = NetworkCommand::query()
@@ -101,6 +90,14 @@ class NetworkCommandProcessor
                         'executed_at' => now(),
                     ]);
 
+                    if ($lockedCommand->command_type === 'authorize_client') {
+                        $this->updateAuthorizationContext(
+                            $lockedCommand->wifi_session_id,
+                            'unknown',
+                            'Previous execution was interrupted. Manual reconciliation is required.'
+                        );
+                    }
+
                     return false;
                 }
 
@@ -115,6 +112,22 @@ class NetworkCommandProcessor
                     'error_message' => null,
                 ]);
 
+                if ($lockedCommand->command_type === 'authorize_client') {
+                    $context = $this->findContext(
+                        $lockedCommand->wifi_session_id,
+                        true
+                    );
+
+                    if ($context) {
+                        $context->update([
+                            'authorization_status' => 'authorizing',
+                            'authorization_attempts' =>
+                                $context->authorization_attempts + 1,
+                            'last_error' => null,
+                        ]);
+                    }
+                }
+
                 return true;
             });
 
@@ -123,8 +136,8 @@ class NetworkCommandProcessor
             }
 
             /*
-             * From this point, the external request may reach Omada.
-             * Any exception therefore has an uncertain outcome.
+             * The controller request may reach Omada from this point.
+             * Exceptions therefore produce an unknown outcome, not a retry.
              */
             try {
                 $manager = app(NetworkManager::class);
@@ -143,28 +156,22 @@ class NetworkCommandProcessor
             } catch (Throwable $exception) {
                 report($exception);
 
-                NetworkCommand::query()
-                    ->whereKey($commandId)
-                    ->where('status', 'processing')
-                    ->update([
-                        'status' => 'unknown',
-                        'response' => [
-                            'success' => false,
-                            'outcome' => 'unknown',
-                            'message' =>
-                                'Controller response could not be confirmed.',
-                        ],
-                        'error_message' =>
-                            'Controller request outcome is unknown. Manual reconciliation is required.',
-                        'executed_at' => now(),
-                    ]);
+                $this->finishCommand(
+                    $commandId,
+                    'unknown',
+                    [
+                        'success' => false,
+                        'outcome' => 'unknown',
+                        'message' =>
+                            'Controller response could not be confirmed.',
+                    ],
+                    'Controller request outcome is unknown. Manual reconciliation is required.'
+                );
 
-                // Do not throw: automatic queue retry could duplicate the request.
                 return;
             }
 
             $success = ($response['success'] ?? false) === true;
-
             $explicitRejection =
                 ($response['outcome'] ?? null) === 'rejected';
 
@@ -183,17 +190,179 @@ class NetworkCommandProcessor
                 $response['outcome'] = 'unknown';
             }
 
-            NetworkCommand::query()
-                ->whereKey($commandId)
-                ->where('status', 'processing')
-                ->update([
-                    'status' => $status,
-                    'response' => $response,
-                    'executed_at' => now(),
-                    'error_message' => $errorMessage,
-                ]);
+            $this->finishCommand(
+                $commandId,
+                $status,
+                $response,
+                $errorMessage
+            );
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Save the final command result and synchronize the local WiFi session.
+     */
+    private function finishCommand(
+        int $commandId,
+        string $status,
+        array $response,
+        ?string $errorMessage
+    ): void {
+        DB::transaction(function () use (
+            $commandId,
+            $status,
+            $response,
+            $errorMessage
+        ) {
+            $command = NetworkCommand::query()
+                ->lockForUpdate()
+                ->findOrFail($commandId);
+
+            // Do not overwrite a command that another process finalized.
+            if ($command->status !== 'processing') {
+                return;
+            }
+
+            $command->update([
+                'status' => $status,
+                'response' => $response,
+                'executed_at' => now(),
+                'error_message' => $errorMessage,
+            ]);
+
+            $session = $command->wifiSession()
+                ->lockForUpdate()
+                ->first();
+
+            if (!$session) {
+                return;
+            }
+
+            if (
+                $command->command_type === 'authorize_client'
+                && $status === 'succeeded'
+            ) {
+                $session->update([
+                    'status' => 'active',
+                    'started_at' => $session->started_at ?? now(),
+                    'ended_at' => null,
+                ]);
+
+                $context = $this->findContext($session->id, true);
+
+                if ($context) {
+                    $context->update([
+                        'authorization_status' => 'authorized',
+                        'context_status' => 'consumed',
+                        'authorized_at' => now(),
+                        'last_error' => null,
+                    ]);
+                }
+
+                return;
+            }
+
+            if ($command->command_type === 'authorize_client') {
+                // A rejection or uncertain result must not activate the session.
+                $authorizationStatus = $status === 'failed'
+                    ? 'failed'
+                    : 'unknown';
+
+                $this->updateAuthorizationContext(
+                    $session->id,
+                    $authorizationStatus,
+                    $errorMessage
+                );
+
+                return;
+            }
+
+            if (
+                $command->command_type === 'disconnect_client'
+                && $status === 'succeeded'
+            ) {
+                $session->update([
+                    'status' => 'disconnected',
+                    'ended_at' => now(),
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Mark a command that failed before contacting the controller.
+     */
+    private function failBeforeExecution(
+        int $commandId,
+        string $message
+    ): void {
+        DB::transaction(function () use ($commandId, $message) {
+            $command = NetworkCommand::query()
+                ->lockForUpdate()
+                ->findOrFail($commandId);
+
+            if ($command->status !== 'pending') {
+                return;
+            }
+
+            $command->update([
+                'status' => 'failed',
+                'error_message' => $message,
+                'executed_at' => now(),
+            ]);
+
+            if ($command->command_type === 'authorize_client') {
+                $this->updateAuthorizationContext(
+                    $command->wifi_session_id,
+                    'failed',
+                    $message
+                );
+            }
+        });
+    }
+
+    /**
+     * Find the portal context associated with a WiFi session.
+     */
+    private function findContext(
+        ?int $wifiSessionId,
+        bool $lock = false
+    ): ?WifiPortalContext {
+        if (!$wifiSessionId) {
+            return null;
+        }
+
+        $query = WifiPortalContext::query()
+            ->where('wifi_session_id', $wifiSessionId)
+            ->latest('id');
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        return $query->first();
+    }
+
+    /**
+     * Update authorization state without changing context_status.
+     * The context_status enum does not contain failed or unknown.
+     */
+    private function updateAuthorizationContext(
+        ?int $wifiSessionId,
+        string $authorizationStatus,
+        ?string $error
+    ): void {
+        $context = $this->findContext($wifiSessionId, true);
+
+        if (!$context) {
+            return;
+        }
+
+        $context->update([
+            'authorization_status' => $authorizationStatus,
+            'last_error' => $error,
+        ]);
     }
 }
