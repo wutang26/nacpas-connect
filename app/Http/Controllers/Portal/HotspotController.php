@@ -237,13 +237,22 @@ class HotspotController extends Controller
          * Allow 10 minutes of clock difference to accommodate
          * network delays and small clock synchronization differences.
          */
-        $omadaTimestamp = (int) $data['t'];
 
-        abort_if(
-            abs(now()->timestamp - $omadaTimestamp) > 600,
-            422,
-            'Omada request imepitwa na muda. Tafadhali reconnect WiFi.'
-        );
+        $omadaTimestamp = (int) $data['t'];
+        
+        $omadaTimestampSeconds = intdiv($omadaTimestamp, 1000);
+
+            abort_if(
+                abs(now()->timestamp - $omadaTimestampSeconds) > 600,
+                422,
+                'Omada request imepitwa na muda. Tafadhali reconnect WiFi.'
+            );
+
+        // abort_if(
+        //     abs(now()->timestamp - $omadaTimestamp) > 600,
+        //     422,
+        //     'Omada request imepitwa na muda. Tafadhali reconnect WiFi.'
+        // );
 
         /*
          * Bind the captured context to the current Laravel session.

@@ -6,6 +6,9 @@ use App\Models\NetworkIntegration;
 use App\Models\WifiSession;
 use App\Services\Network\Contracts\NetworkAdapterInterface;
 use App\Services\Network\Omada\OmadaSessionManager;
+use App\Models\WifiPortalContext;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class OmadaAdapter implements NetworkAdapterInterface
