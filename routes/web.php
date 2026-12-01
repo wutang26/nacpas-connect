@@ -29,6 +29,7 @@ use App\Http\Controllers\Admin\VoucherAgentPurchaseController;
 use App\Http\Controllers\Admin\VoucherReportController;
 use App\Http\Controllers\Admin\VoucherDashboardController;
 use App\Http\Controllers\Agent\VoucherAgentDashboardController;
+use App\Http\Controllers\Admin\ReportsController;
 use App\Models\Organization;
 use App\Models\Site;
 use App\Models\Customer;
@@ -691,5 +692,10 @@ Route::middleware(['auth', 'verified'])
             ->middleware('permission:platform.customers.manage')
             ->name('update');
     });
+
+    //Report Controller
+Route::get('/reports', [ReportsController::class, 'index'])
+    ->middleware(['auth', 'verified', 'permission:platform.reports.view'])
+    ->name('reports.index');
 
 require __DIR__.'/auth.php';

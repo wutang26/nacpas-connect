@@ -385,11 +385,26 @@ export default function AuthenticatedLayout({ children }) {
             ]
             : []),
 
-        // =====================================
+            
         // REPORTS & SETTINGS
         // =====================================
 
-    ];
+        ...(can('platform.reports.view')
+            ? [
+                {
+                    title: 'REPORTS & ANALYTICS',
+                    items: [
+                        {
+                            label: 'Reports Dashboard',
+                            icon: '📈',
+                            href: '/reports',
+                        },
+                    ],
+                },
+            ]
+            : []),
+
+            ];
 
     // =========================================
     // SETTINGS SUBMENU
