@@ -35,4 +35,10 @@ class Customer extends Model
     {
         return $this->hasMany(WifiSession::class);
     }
+
+    //Vocha Redemption
+    public function voucherRedemptions(): HasMany
+    {
+        return $this->hasMany(VoucherRedemption::class);
+    }
 }

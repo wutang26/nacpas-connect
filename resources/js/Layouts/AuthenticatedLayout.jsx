@@ -194,6 +194,13 @@ export default function AuthenticatedLayout({ children }) {
                     icon: '▦',
                     href: '/qr-codes',
                 },
+                ...(can('platform.customers.view')
+                    ? [{
+                        label: 'Customers',
+                        icon: '👥',
+                        href: '/customers',
+                    }]
+                    : []),
             ],
         },
 
@@ -382,16 +389,6 @@ export default function AuthenticatedLayout({ children }) {
         // REPORTS & SETTINGS
         // =====================================
 
-        {
-            title: 'REPORTS & SETTINGS',
-            items: [
-                {
-                    label: 'Reports',
-                    icon: '📊',
-                    href: '/reports',
-                },
-            ],
-        },
     ];
 
     // =========================================

@@ -668,5 +668,28 @@ Route::middleware([
             ->name('purchases.store');
     });
 
+/*
+|--------------------------------------------------------------------------
+| Customer Management
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'verified'])
+    ->prefix('customers')
+    ->name('customers.')
+    ->controller(\App\Http\Controllers\Admin\CustomerController::class)
+    ->group(function () {
+        Route::get('/', 'index')
+            ->middleware('permission:platform.customers.view')
+            ->name('index');
+
+        Route::get('/{customer}', 'show')
+            ->middleware('permission:platform.customers.view')
+            ->name('show');
+
+        Route::put('/{customer}', 'update')
+            ->middleware('permission:platform.customers.manage')
+            ->name('update');
+    });
 
 require __DIR__.'/auth.php';
