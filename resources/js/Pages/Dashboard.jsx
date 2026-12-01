@@ -33,7 +33,11 @@ function formatPlatformDate(date, format, timezone) {
 }
 
 export default function Dashboard() {
-    const { platformSettings = {} } = usePage().props;
+    
+const {
+    platformSettings = {},
+    dashboardStats = {},
+} = usePage().props;
 
     const platformName = platformSettings.platform_name || 'NACPASI';
     const currency = platformSettings.currency || 'TZS';
@@ -46,33 +50,37 @@ export default function Dashboard() {
         timezone
     );
 
-    const statistics = [
-        {
-            title: 'Organizations',
-            value: '0',
-            description: 'Registered businesses',
-            icon: '🏢',
-        },
-        {
-            title: 'Total Sites',
-            value: '0',
-            description: 'WiFi hotspot locations',
-            icon: '📍',
-        },
-        {
-            title: 'Platform Users',
-            value: '0',
-            description: 'Registered platform users',
-            icon: '👥',
-        },
-        {
-            title: 'SaaS Revenue',
-            value: `${currency} 0`,
-            description: 'Total collected revenue',
-            icon: '💰',
-        },
-    ];
-
+   const statistics = [
+    {
+        title: 'Organizations',
+        value: Number(dashboardStats.organizations ?? 0).toLocaleString('en-US'),
+        description: 'Registered businesses',
+        icon: '🏢',
+    },
+    {
+        title: 'Total Sites',
+        value: Number(dashboardStats.sites ?? 0).toLocaleString('en-US'),
+        description: 'WiFi hotspot locations',
+        icon: '📍',
+    },
+    {
+        title: 'Platform Users',
+        value: Number(dashboardStats.platformUsers ?? 0).toLocaleString('en-US'),
+        description: 'Registered platform users',
+        icon: '👥',
+    },
+    {
+        title: 'SaaS Revenue',
+        value: `${dashboardStats.currency || currency} ${Number(
+            dashboardStats.saasRevenue ?? 0
+        ).toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        })}`,
+        description: `Successful SaaS payments (${dashboardStats.currency || currency})`,
+        icon: '💰',
+    },
+];
     return (
         <AuthenticatedLayout>
             <Head title="Platform Dashboard" />

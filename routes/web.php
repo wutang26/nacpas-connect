@@ -30,6 +30,8 @@ use App\Http\Controllers\Admin\VoucherReportController;
 use App\Http\Controllers\Admin\VoucherDashboardController;
 use App\Http\Controllers\Agent\VoucherAgentDashboardController;
 use App\Http\Controllers\Admin\ReportsController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Models\Organization;
 use App\Models\Site;
 use App\Models\Customer;
@@ -44,9 +46,153 @@ Route::get('/', function () {
     ]);
 });
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
+// Route::get('/dashboard', function () {
+//     return Inertia::render('Dashboard');
+// })->middleware(['auth', 'verified'])->name('dashboard');
+
+
+Route::get('/dashboard', function (Request $request) {
+    $user = $request->user();
+
+    $isSuperAdmin = $user->hasRole('super_admin');
+
+    /*
+    |--------------------------------------------------------------------------
+    | Accessible Organizations
+    |--------------------------------------------------------------------------
+    */
+
+    $organizationsQuery = Organization::query();
+
+    if (!$isSuperAdmin) {
+        $organizationsQuery->where(function ($query) use ($user) {
+            $query->where('owner_user_id', $user->id)
+                ->orWhereHas('users', function ($members) use ($user) {
+                    $members->where('users.id', $user->id)
+                        ->where('organization_user.status', 'active')
+                        ->whereIn('organization_user.role', [
+                            'owner',
+                            'admin',
+                            'manager',
+                        ]);
+                });
+        });
+    }
+
+    $organizationIds = $organizationsQuery
+        ->pluck('id')
+        ->all();
+
+    $organizationsCount = count($organizationIds);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Accessible Sites
+    |--------------------------------------------------------------------------
+    */
+
+    $sitesQuery = Site::query();
+
+    if (!$isSuperAdmin) {
+        $sitesQuery->where(function ($query) use ($user, $organizationIds) {
+            $query->whereIn('organization_id', $organizationIds)
+                ->orWhereHas('users', function ($members) use ($user) {
+                    $members->where('users.id', $user->id)
+                        ->where('site_user.status', 'active');
+                });
+        });
+    }
+
+    $siteIds = $sitesQuery->pluck('id')->all();
+
+    $sitesCount = count($siteIds);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Platform Users
+    |--------------------------------------------------------------------------
+    */
+
+    if ($isSuperAdmin) {
+        $platformUsersCount = DB::table('users')->count();
+    } else {
+        $platformUsersCount = DB::table('users')
+            ->where(function ($query) use ($user, $organizationIds, $siteIds) {
+                // Include the currently authenticated user.
+                $query->where('users.id', $user->id);
+
+                // Users belonging to accessible organizations.
+                if (!empty($organizationIds)) {
+                    $query->orWhereExists(function ($subquery) use ($organizationIds) {
+                        $subquery->select(DB::raw(1))
+                            ->from('organization_user')
+                            ->whereColumn('organization_user.user_id', 'users.id')
+                            ->whereIn('organization_user.organization_id', $organizationIds)
+                            ->where('organization_user.status', 'active');
+                    });
+                }
+
+                // Users assigned directly to accessible sites.
+                if (!empty($siteIds)) {
+                    $query->orWhereExists(function ($subquery) use ($siteIds) {
+                        $subquery->select(DB::raw(1))
+                            ->from('site_user')
+                            ->whereColumn('site_user.user_id', 'users.id')
+                            ->whereIn('site_user.site_id', $siteIds)
+                            ->where('site_user.status', 'active');
+                    });
+                }
+            })
+            ->distinct()
+            ->count('users.id');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SaaS Revenue
+    |--------------------------------------------------------------------------
+    */
+
+    $settings = $request->attributes->get('platform_settings', []);
+    $currency = $settings['currency'] ?? 'TZS';
+
+    $saasRevenueQuery = DB::table('saas_payments')
+        ->join(
+            'organization_subscriptions',
+            'organization_subscriptions.id',
+            '=',
+            'saas_payments.organization_subscription_id'
+        )
+        ->where('saas_payments.status', 'successful')
+        ->where('saas_payments.currency', $currency);
+
+    if (!$isSuperAdmin) {
+        $saasRevenueQuery->whereIn(
+            'organization_subscriptions.organization_id',
+            $organizationIds
+        );
+    }
+
+    $saasRevenue = (float) $saasRevenueQuery
+        ->sum('saas_payments.amount');
+
+    /*
+    |--------------------------------------------------------------------------
+    | Dashboard Response
+    |--------------------------------------------------------------------------
+    */
+
+    return Inertia::render('Dashboard', [
+        'dashboardStats' => [
+            'organizations' => $organizationsCount,
+            'sites' => $sitesCount,
+            'platformUsers' => $platformUsersCount,
+            'saasRevenue' => $saasRevenue,
+            'currency' => $currency,
+        ],
+    ]);
 })->middleware(['auth', 'verified'])->name('dashboard');
+
 
 Route::middleware('auth')->group(function () {
 
