@@ -77,6 +77,7 @@ export default function Index({
     } = usePage().props;
 
     const platformName = platformSettings.platform_name || 'NACPASI';
+
     const platformTagline =
         platformSettings.platform_tagline || 'SMART WIFI ACCESS';
 
@@ -88,7 +89,12 @@ export default function Index({
 
     const [selectedPackage, setSelectedPackage] = useState(null);
 
-    // Existing mobile-money checkout form. Keep this separate from vouchers.
+    // Navigation: packages or voucher.
+    const [activeSection, setActiveSection] = useState(
+        flash?.success ? 'voucher' : 'packages'
+    );
+
+    // Mobile money checkout form.
     const {
         data,
         setData,
@@ -113,8 +119,7 @@ export default function Index({
         phone: '',
     });
 
-    // Read a voucher code embedded in the QR URL fragment.
-    // Fragments are not sent to the server.
+    // Read voucher code embedded in QR URL fragment.
     useEffect(() => {
         const fragment = window.location.hash;
 
@@ -129,15 +134,27 @@ export default function Index({
             return;
         }
 
-        setVoucherData('voucher_code', voucherCode.toUpperCase());
+        setVoucherData(
+            'voucher_code',
+            voucherCode.toUpperCase()
+        );
 
-        // Remove the fragment while preserving Omada query parameters.
+        setActiveSection('voucher');
+
+        // Preserve Omada query parameters.
         window.history.replaceState(
             window.history.state,
             '',
             `${window.location.pathname}${window.location.search}`
         );
     }, [setVoucherData]);
+
+    // Keep the voucher tab visible after successful redemption.
+    useEffect(() => {
+        if (flash?.success) {
+            setActiveSection('voucher');
+        }
+    }, [flash?.success]);
 
     const phone = data.phone;
 
@@ -167,7 +184,7 @@ export default function Index({
     const handleCheckout = (event) => {
         event.preventDefault();
 
-        if (!selected || !validPhone) {
+        if (!selected || !validPhone || processing) {
             return;
         }
 
@@ -200,7 +217,9 @@ export default function Index({
 
         postVoucher(`/portal/${site.slug}/redeem-voucher`, {
             preserveScroll: true,
+
             onSuccess: () => {
+                setActiveSection('voucher');
                 setVoucherData('voucher_code', '');
                 setVoucherData('phone', '');
             },
@@ -230,9 +249,9 @@ export default function Index({
                     </div>
                 </header>
 
-                {/* HERO */}
                 <main className="portal-container">
 
+                    {/* HERO */}
                     <section className="portal-hero">
 
                         <div
@@ -274,8 +293,8 @@ export default function Index({
                         </h1>
 
                         <p>
-                            Chagua kifurushi unachokipenda na uunganishe
-                            kifaa chako kwenye huduma yetu ya internet.
+                            Chagua kifurushi unachokipenda au tumia
+                            voucher yako kujiunga na huduma yetu ya internet.
                         </p>
 
                         <div className="site-location">
@@ -303,339 +322,409 @@ export default function Index({
                         </div>
                     </section>
 
-                    {/* PACKAGES */}
-                    <section className="portal-panel">
-
-                        <div className="panel-heading">
-                            <div>
-                                <h2>Vifurushi vya Internet</h2>
-                                <p>Chagua kifurushi kinachokufaa</p>
-                            </div>
-
-                            <span className="package-count">
-                                {packages.length} Vifurushi
+                    {/* MAIN NAVIGATION */}
+                    <nav
+                        className="portal-navigation"
+                        aria-label="Aina ya huduma"
+                    >
+                        <button
+                            type="button"
+                            className={`portal-nav-button ${
+                                activeSection === 'packages' ? 'active' : ''
+                            }`}
+                            onClick={() => setActiveSection('packages')}
+                            aria-pressed={activeSection === 'packages'}
+                        >
+                            <span className="portal-nav-icon">
+                                ◈
                             </span>
-                        </div>
 
-                        {packages.length > 0 ? (
-                            <div className="package-grid">
+                            <span className="portal-nav-text">
+                                <strong>VIFURUSHI</strong>
+                                <small>Nunua Internet</small>
+                            </span>
+                        </button>
 
-                                {packages.map((item) => {
-                                    const active =
-                                        Number(selectedPackage) === Number(item.id);
+                        <button
+                            type="button"
+                            className={`portal-nav-button ${
+                                activeSection === 'voucher' ? 'active' : ''
+                            }`}
+                            onClick={() => setActiveSection('voucher')}
+                            aria-pressed={activeSection === 'voucher'}
+                        >
+                            <span className="portal-nav-icon">
+                                ✓
+                            </span>
 
-                                    return (
-                                        <button
-                                            type="button"
-                                            key={item.id}
-                                            onClick={() =>
-                                                handlePackageSelection(item.id)
+                            <span className="portal-nav-text">
+                                <strong>VOCHA</strong>
+                                <small>Tumia Voucher yako</small>
+                            </span>
+                        </button>
+                    </nav>
+
+                    {/* PACKAGES AND MOBILE MONEY */}
+                    {activeSection === 'packages' && (
+                        <>
+                            {/* PACKAGES */}
+                            <section className="portal-panel">
+
+                                <div className="panel-heading">
+                                    <div>
+                                        <h2>Vifurushi vya Internet</h2>
+                                        <p>Chagua kifurushi kinachokufaa</p>
+                                    </div>
+
+                                    <span className="package-count">
+                                        {packages.length} Vifurushi
+                                    </span>
+                                </div>
+
+                                {packages.length > 0 ? (
+                                    <div className="package-grid">
+
+                                        {packages.map((item) => {
+                                            const active =
+                                                Number(selectedPackage) ===
+                                                Number(item.id);
+
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    key={item.id}
+                                                    onClick={() =>
+                                                        handlePackageSelection(item.id)
+                                                    }
+                                                    className={`package-card ${
+                                                        active ? 'active' : ''
+                                                    }`}
+                                                    aria-pressed={active}
+                                                >
+                                                    <div className="package-top">
+                                                        <span className="package-radio">
+                                                            {active && <i />}
+                                                        </span>
+
+                                                        <span className="package-name">
+                                                            {item.name}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="package-price">
+                                                        <strong>
+                                                            {formatMoney(
+                                                                item.price,
+                                                                numberLocale
+                                                            )}
+                                                        </strong>
+
+                                                        <span>
+                                                            {item.currency ||
+                                                                platformCurrency}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="package-duration">
+                                                        ◷ {formatDuration(
+                                                            item.duration_minutes
+                                                        )}
+                                                    </div>
+
+                                                    <div className="package-divider" />
+
+                                                    <div className="package-speeds">
+
+                                                        <div>
+                                                            <span>Download</span>
+
+                                                            <strong>
+                                                                {formatSpeed(
+                                                                    item.download_speed_kbps
+                                                                )}
+                                                            </strong>
+                                                        </div>
+
+                                                        <div>
+                                                            <span>Upload</span>
+
+                                                            <strong>
+                                                                {formatSpeed(
+                                                                    item.upload_speed_kbps
+                                                                )}
+                                                            </strong>
+                                                        </div>
+
+                                                    </div>
+
+                                                    {item.description && (
+                                                        <p className="package-description">
+                                                            {item.description}
+                                                        </p>
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+
+                                    </div>
+                                ) : (
+                                    <div className="portal-empty">
+                                        <strong>
+                                            Hakuna vifurushi kwa sasa
+                                        </strong>
+                                        <p>
+                                            Tafadhali wasiliana na msimamizi.
+                                        </p>
+                                    </div>
+                                )}
+
+                                {errors.package_id && (
+                                    <p className="phone-error">
+                                        {errors.package_id}
+                                    </p>
+                                )}
+
+                            </section>
+
+                            {/* MOBILE MONEY CHECKOUT */}
+                            <section className="portal-panel checkout-panel">
+
+                                <div className="panel-heading">
+                                    <div>
+                                        <h2>Nunua kifurushi</h2>
+                                        <p>
+                                            Lipa kwa simu kupitia mobile money
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <form onSubmit={handleCheckout}>
+
+                                    <label htmlFor="customer-phone">
+                                        Namba ya simu
+                                    </label>
+
+                                    <div className="phone-field">
+                                        <span>🇹🇿 +255</span>
+
+                                        <input
+                                            id="customer-phone"
+                                            type="tel"
+                                            inputMode="tel"
+                                            autoComplete="tel"
+                                            placeholder="0712 345 678"
+                                            value={phone}
+                                            onChange={handlePhoneChange}
+                                            disabled={processing}
+                                            aria-invalid={
+                                                Boolean(errors.phone) ||
+                                                (phone.length > 0 && !validPhone)
                                             }
-                                            className={`package-card ${
-                                                active ? 'active' : ''
-                                            }`}
-                                            aria-pressed={active}
-                                        >
-                                            <div className="package-top">
-                                                <span className="package-radio">
-                                                    {active && <i />}
-                                                </span>
+                                        />
+                                    </div>
 
-                                                <span className="package-name">
-                                                    {item.name}
-                                                </span>
-                                            </div>
+                                    {phone.length > 0 && !validPhone && (
+                                        <p className="phone-error">
+                                            Tafadhali ingiza namba sahihi ya
+                                            Tanzania. Mfano: 0712345678.
+                                        </p>
+                                    )}
 
-                                            <div className="package-price">
-                                                <strong>
-                                                    {formatMoney(item.price, numberLocale)}
-                                                </strong>
+                                    {errors.phone && (
+                                        <p className="phone-error">
+                                            {errors.phone}
+                                        </p>
+                                    )}
 
-                                                <span>
-                                                    {item.currency || platformCurrency}
-                                                </span>
-                                            </div>
+                                    <div className="order-summary">
 
-                                            <div className="package-duration">
-                                                ◷ {formatDuration(
-                                                    item.duration_minutes
-                                                )}
-                                            </div>
+                                        <div>
+                                            <span>Kifurushi</span>
 
-                                            <div className="package-divider" />
+                                            <strong>
+                                                {selected?.name ||
+                                                    'Hakuna kilichochaguliwa'}
+                                            </strong>
+                                        </div>
 
-                                            <div className="package-speeds">
+                                        <div>
+                                            <span>Kiasi cha kulipa</span>
 
-                                                <div>
-                                                    <span>Download</span>
+                                            <strong>
+                                                {selected
+                                                    ? `${selected.currency || platformCurrency} ${formatMoney(
+                                                        selected.price,
+                                                        numberLocale
+                                                    )}`
+                                                    : `${platformCurrency} 0`}
+                                            </strong>
+                                        </div>
 
-                                                    <strong>
-                                                        {formatSpeed(
-                                                            item.download_speed_kbps
-                                                        )}
-                                                    </strong>
-                                                </div>
+                                    </div>
 
-                                                <div>
-                                                    <span>Upload</span>
+                                    <button
+                                        type="submit"
+                                        className="continue-button"
+                                        disabled={
+                                            !selected ||
+                                            !validPhone ||
+                                            processing
+                                        }
+                                    >
+                                        {processing
+                                            ? 'Inatengeneza ombi...'
+                                            : 'Endelea'}
 
-                                                    <strong>
-                                                        {formatSpeed(
-                                                            item.upload_speed_kbps
-                                                        )}
-                                                    </strong>
-                                                </div>
+                                        {!processing && <span>→</span>}
+                                    </button>
 
-                                            </div>
+                                </form>
 
-                                            {item.description && (
-                                                <p className="package-description">
-                                                    {item.description}
-                                                </p>
-                                            )}
-                                        </button>
-                                    );
-                                })}
-
-                            </div>
-                        ) : (
-                            <div className="portal-empty">
-                                <strong>Hakuna vifurushi kwa sasa</strong>
-                                <p>Tafadhali wasiliana na msimamizi.</p>
-                            </div>
-                        )}
-
-                        {errors.package_id && (
-                            <p className="phone-error">
-                                {errors.package_id}
-                            </p>
-                        )}
-
-                    </section>
-
-                    {/* MOBILE MONEY CHECKOUT */}
-                    <section className="portal-panel checkout-panel">
-
-                        <div className="panel-heading">
-                            <div>
-                                <h2>Nunua kifurushi</h2>
-                                <p>Lipa kwa simu kupitia mobile money</p>
-                            </div>
-                        </div>
-
-                        <form onSubmit={handleCheckout}>
-
-                            <label htmlFor="customer-phone">
-                                Namba ya simu
-                            </label>
-
-                            <div className="phone-field">
-                                <span>🇹🇿 +255</span>
-
-                                <input
-                                    id="customer-phone"
-                                    type="tel"
-                                    inputMode="tel"
-                                    autoComplete="tel"
-                                    placeholder="0712 345 678"
-                                    value={phone}
-                                    onChange={handlePhoneChange}
-                                    disabled={processing}
-                                    aria-invalid={
-                                        Boolean(errors.phone) ||
-                                        (phone.length > 0 && !validPhone)
-                                    }
-                                />
-                            </div>
-
-                            {phone.length > 0 && !validPhone && (
-                                <p className="phone-error">
-                                    Tafadhali ingiza namba sahihi ya Tanzania.
-                                    Mfano: 0712345678.
+                                <p className="demo-notice">
+                                    <strong>Angalizo:</strong> Kwa sasa mfumo
+                                    unatumia checkout ya majaribio. Hakuna fedha
+                                    zitakazokatwa na internet haitawashwa mpaka
+                                    malipo halisi na Omada viunganishwe.
                                 </p>
-                            )}
 
-                            {errors.phone && (
-                                <p className="phone-error">
-                                    {errors.phone}
-                                </p>
-                            )}
-
-                            <div className="order-summary">
-
-                                <div>
-                                    <span>Kifurushi</span>
-
-                                    <strong>
-                                        {selected?.name ||
-                                            'Hakuna kilichochaguliwa'}
-                                    </strong>
-                                </div>
-
-                                <div>
-                                    <span>Kiasi cha kulipa</span>
-
-                                    <strong>
-                                        {selected
-                                            ? `${selected.currency || platformCurrency} ${formatMoney(selected.price, numberLocale)}`
-                                            : `${platformCurrency} 0`}
-                                    </strong>
-                                </div>
-
-                            </div>
-
-                            <button
-                                type="submit"
-                                className="continue-button"
-                                disabled={
-                                    !selected ||
-                                    !validPhone ||
-                                    processing
-                                }
-                            >
-                                {processing
-                                    ? 'Inatengeneza ombi...'
-                                    : 'Endelea'}
-
-                                {!processing && <span>→</span>}
-                            </button>
-
-                        </form>
-
-                        <p className="demo-notice">
-                            <strong>Angalizo:</strong> Kwa sasa mfumo
-                            unatumia checkout ya majaribio. Hakuna fedha
-                            zitakazokatwa na internet haitawashwa mpaka
-                            malipo halisi na Omada viunganishwe.
-                        </p>
-
-                    </section>
+                            </section>
+                        </>
+                    )}
 
                     {/* VOUCHER REDEMPTION */}
-                    <section className="portal-panel voucher-panel">
+                    {activeSection === 'voucher' && (
+                        <section className="portal-panel voucher-panel">
 
-                        <div className="voucher-heading">
-                            <div className="voucher-heading-icon">
-                                <span>✓</span>
+                            <div className="voucher-heading">
+                                <div className="voucher-heading-icon">
+                                    <span>✓</span>
+                                </div>
+
+                                <div>
+                                    <h2>Una Voucher?</h2>
+                                    <p>
+                                        Ingiza code yako ili kutumia kifurushi
+                                        ulicho nacho.
+                                    </p>
+                                </div>
                             </div>
 
-                            <div>
-                                <h2>Una Voucher?</h2>
+                            {flash?.success && (
+                                <div
+                                    className="voucher-alert voucher-alert-success"
+                                    role="status"
+                                >
+                                    <span className="voucher-alert-icon">✓</span>
+                                    <p>{flash.success}</p>
+                                </div>
+                            )}
+
+                            <form
+                                className="voucher-form"
+                                onSubmit={handleVoucherRedemption}
+                            >
+
+                                <div className="voucher-field-group">
+                                    <label htmlFor="voucher-code">
+                                        Voucher Code
+                                    </label>
+
+                                    <input
+                                        id="voucher-code"
+                                        type="text"
+                                        name="voucher_code"
+                                        placeholder="NCP-XXXX-XXXX-XXXX-XXXX"
+                                        autoComplete="off"
+                                        spellCheck="false"
+                                        maxLength={40}
+                                        value={voucherData.voucher_code}
+                                        onChange={handleVoucherCodeChange}
+                                        disabled={voucherProcessing}
+                                        aria-invalid={Boolean(
+                                            voucherErrors.voucher_code
+                                        )}
+                                    />
+
+                                    {voucherData.voucher_code.length > 0 &&
+                                        !voucherCodeValid && (
+                                            <p className="voucher-field-error">
+                                                Ingiza voucher code yenye
+                                                herufi na namba 16 baada ya NCP.
+                                            </p>
+                                        )}
+
+                                    {voucherErrors.voucher_code && (
+                                        <p className="voucher-field-error">
+                                            {voucherErrors.voucher_code}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="voucher-field-group">
+                                    <label htmlFor="voucher-phone">
+                                        Namba ya simu
+                                    </label>
+
+                                    <input
+                                        id="voucher-phone"
+                                        type="tel"
+                                        name="phone"
+                                        inputMode="tel"
+                                        autoComplete="tel"
+                                        placeholder="0712 345 678"
+                                        value={voucherData.phone}
+                                        onChange={handleVoucherPhoneChange}
+                                        disabled={voucherProcessing}
+                                        aria-invalid={Boolean(
+                                            voucherErrors.phone
+                                        )}
+                                    />
+
+                                    {voucherData.phone.length > 0 &&
+                                        !voucherPhoneValid && (
+                                            <p className="voucher-field-error">
+                                                Ingiza namba sahihi ya Tanzania.
+                                                Mfano: 0712345678.
+                                            </p>
+                                        )}
+
+                                    {voucherErrors.phone && (
+                                        <p className="voucher-field-error">
+                                            {voucherErrors.phone}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    className="voucher-submit-button"
+                                    disabled={
+                                        !voucherCodeValid ||
+                                        !voucherPhoneValid ||
+                                        voucherProcessing
+                                    }
+                                >
+                                    {voucherProcessing
+                                        ? 'Inathibitisha Voucher...'
+                                        : 'Tumia Voucher'}
+
+                                    {!voucherProcessing && <span>→</span>}
+                                </button>
+
+                            </form>
+
+                            <div className="voucher-security-note">
+                                <span>🔒</span>
+
                                 <p>
-                                    Ingiza code yako ili kutumia kifurushi
-                                    ulicho nacho.
+                                    Voucher inathibitishwa na mfumo kabla ya
+                                    kifurushi kuanzishwa. Usimpe mtu mwingine
+                                    voucher code yako.
                                 </p>
                             </div>
-                        </div>
 
-                        {flash?.success && (
-                            <div className="voucher-alert voucher-alert-success" role="status">
-                                <span className="voucher-alert-icon">✓</span>
-                                <p>{flash.success}</p>
-                            </div>
-                        )}
-
-
-                        <form
-                            className="voucher-form"
-                            onSubmit={handleVoucherRedemption}
-                        >
-
-                            <div className="voucher-field-group">
-                                <label htmlFor="voucher-code">
-                                    Voucher Code
-                                </label>
-
-                                <input
-                                    id="voucher-code"
-                                    type="text"
-                                    name="voucher_code"
-                                    placeholder="NCP-XXXX-XXXX-XXXX-XXXX"
-                                    autoComplete="off"
-                                    spellCheck="false"
-                                    maxLength={40}
-                                    value={voucherData.voucher_code}
-                                    onChange={handleVoucherCodeChange}
-                                    disabled={voucherProcessing}
-                                    aria-invalid={Boolean(voucherErrors.voucher_code)}
-                                />
-
-                                {voucherData.voucher_code.length > 0 &&
-                                    !voucherCodeValid && (
-                                        <p className="voucher-field-error">
-                                            Ingiza voucher code yenye herufi na
-                                            namba 16 baada ya NCP.
-                                        </p>
-                                    )}
-
-                                {voucherErrors.voucher_code && (
-                                    <p className="voucher-field-error">
-                                        {voucherErrors.voucher_code}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="voucher-field-group">
-                                <label htmlFor="voucher-phone">
-                                    Namba ya simu
-                                </label>
-
-                                <input
-                                    id="voucher-phone"
-                                    type="tel"
-                                    name="phone"
-                                    inputMode="tel"
-                                    autoComplete="tel"
-                                    placeholder="0712 345 678"
-                                    value={voucherData.phone}
-                                    onChange={handleVoucherPhoneChange}
-                                    disabled={voucherProcessing}
-                                    aria-invalid={Boolean(voucherErrors.phone)}
-                                />
-
-                                {voucherData.phone.length > 0 &&
-                                    !voucherPhoneValid && (
-                                        <p className="voucher-field-error">
-                                            Ingiza namba sahihi ya Tanzania.
-                                            Mfano: 0712345678.
-                                        </p>
-                                    )}
-
-                                {voucherErrors.phone && (
-                                    <p className="voucher-field-error">
-                                        {voucherErrors.phone}
-                                    </p>
-                                )}
-                            </div>
-
-                            <button
-                                type="submit"
-                                className="voucher-submit-button"
-                                disabled={
-                                    !voucherCodeValid ||
-                                    !voucherPhoneValid ||
-                                    voucherProcessing
-                                }
-                            >
-                                {voucherProcessing
-                                    ? 'Inathibitisha Voucher...'
-                                    : 'Tumia Voucher'}
-
-                                {!voucherProcessing && <span>→</span>}
-                            </button>
-
-                        </form>
-
-                        <div className="voucher-security-note">
-                            <span>🔒</span>
-                            <p>
-                                Voucher inathibitishwa na mfumo kabla ya
-                                kifurushi kuanzishwa. Usimpe mtu mwingine
-                                voucher code yako.
-                            </p>
-                        </div>
-
-                    </section>
+                        </section>
+                    )}
 
                 </main>
 
