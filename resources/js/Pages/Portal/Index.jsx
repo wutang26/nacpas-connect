@@ -117,6 +117,7 @@ export default function Index({
     } = useForm({
         voucher_code: '',
         phone: '',
+        context_token: contextToken || '',
     });
 
     // Read voucher code embedded in QR URL fragment.

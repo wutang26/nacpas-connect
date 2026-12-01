@@ -35,20 +35,32 @@ class VoucherController extends Controller
         $validated = $request->validate([
             'voucher_code' => ['required', 'string', 'max:40'],
             'phone' => ['required', 'string', 'max:30'],
+            'context_token' => ['nullable', 'string', 'uuid'],
         ]);
 
         /*
-         * Only use the portal context captured by this Laravel browser
-         * session. Never accept a MAC/IP supplied by the voucher form.
+         * The token is accepted only when it belongs to this exact
+         * Laravel browser session and this site.
+         *
+         * Never accept a MAC address or IP address from the form.
          */
-        $contextToken = $request->session()->get(
-            "wifi_portal_context_token:{$site->id}"
-        );
+        $sessionId = $request->session()->getId();
 
-        $sessionHash = hash('sha256', $request->session()->getId());
+        if (! is_string($sessionId) || $sessionId === '') {
+            throw ValidationException::withMessages([
+                'voucher_code' =>
+                    'Session ya portal haijatambulika. Tafadhali fungua upya ukurasa wa WiFi.',
+            ]);
+        }
 
-        $context = WifiPortalContext::query()
-            ->where('context_token', $contextToken)
+        $sessionHash = hash('sha256', $sessionId);
+
+        $sessionKey = "wifi_portal_context_token:{$site->id}";
+
+        $submittedToken = ($validated['context_token'] ?? null)
+            ?: $request->session()->get($sessionKey);
+
+        $contextQuery = WifiPortalContext::query()
             ->where('session_hash', $sessionHash)
             ->where('site_id', $site->id)
             ->where('context_status', 'captured')
@@ -60,8 +72,23 @@ class VoucherController extends Controller
             ->whereNotNull('ssid_name')
             ->whereNotNull('radio_id')
             ->whereNotNull('controller_site_id')
-            ->whereNotNull('redirect_url')
-            ->first();
+            ->whereNotNull('redirect_url');
+
+        $context = null;
+
+        // First choice: token submitted by the portal form or saved in session.
+        if (is_string($submittedToken) && $submittedToken !== '') {
+            $context = (clone $contextQuery)
+                ->where('context_token', $submittedToken)
+                ->first();
+        }
+
+        // Recovery: latest valid context belonging to this same session and site.
+        if (! $context) {
+            $context = (clone $contextQuery)
+                ->latest('id')
+                ->first();
+        }
 
         if (! $context) {
             throw ValidationException::withMessages([
@@ -69,6 +96,9 @@ class VoucherController extends Controller
                     'Kifaa chako hakijatambuliwa na mfumo wa WiFi. Tafadhali fungua upya ukurasa wa portal ukiwa umeunganishwa kwenye WiFi.',
             ]);
         }
+
+        // Restore the valid token so subsequent portal requests use the same context.
+        $request->session()->put($sessionKey, $context->context_token);
 
         $integration = NetworkIntegration::query()
             ->where('site_id', $site->id)
@@ -132,25 +162,37 @@ class VoucherController extends Controller
                 $deviceClaimService,
                 $networkCommandService,
                 $context,
-                $integration
+                $integration,
+                $sessionHash
             ) {
+                /*
+                 * Recheck ownership and validity while holding the row lock.
+                 * This prevents a stale or already-consumed context being used.
+                 */
                 $lockedContext = WifiPortalContext::query()
                     ->whereKey($context->id)
+                    ->where('site_id', $site->id)
+                    ->where('session_hash', $sessionHash)
+                    ->where('context_status', 'captured')
+                    ->where('authorization_status', 'not_started')
+                    ->where('expires_at', '>', now())
+                    ->whereNotNull('client_mac')
+                    ->whereNotNull('client_ip')
+                    ->whereNotNull('ap_mac')
+                    ->whereNotNull('ssid_name')
+                    ->whereNotNull('radio_id')
+                    ->whereNotNull('controller_site_id')
+                    ->whereNotNull('redirect_url')
                     ->lockForUpdate()
                     ->first();
 
-                if (
-                    ! $lockedContext ||
-                    $lockedContext->context_status !== 'captured' ||
-                    $lockedContext->authorization_status !== 'not_started' ||
-                    ! $lockedContext->expires_at ||
-                    $lockedContext->expires_at->lessThanOrEqualTo(now())
-                ) {
+                if (! $lockedContext) {
                     throw new InvalidArgumentException(
                         'Portal context is no longer available. Reload the WiFi portal.'
                     );
                 }
 
+                // Internal NACPASI voucher redemption. No Omada voucher creation.
                 $redemption = $redemptionService->redeem(
                     $site,
                     $validated['voucher_code'],
@@ -159,6 +201,7 @@ class VoucherController extends Controller
 
                 $subscription = $redemption['subscription'];
 
+                // Claim the actual client device using trusted captured Omada details.
                 $wifiSession = $deviceClaimService->claim(
                     $redemption['access_token'],
                     $lockedContext->client_mac,
@@ -190,6 +233,7 @@ class VoucherController extends Controller
                     'last_error' => null,
                 ]);
 
+                // Queue Omada authorization only after internal voucher validation succeeds.
                 $command = $networkCommandService->authorizeClient(
                     $integration,
                     $wifiSession
