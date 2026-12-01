@@ -239,20 +239,18 @@ class HotspotController extends Controller
          */
 
         $omadaTimestamp = (int) $data['t'];
-        
-        $omadaTimestampSeconds = intdiv($omadaTimestamp, 1000);
 
-            abort_if(
-                abs(now()->timestamp - $omadaTimestampSeconds) > 600,
-                422,
-                'Omada request imepitwa na muda. Tafadhali reconnect WiFi.'
-            );
+        // Omada may send Unix seconds (10 digits) or milliseconds (13 digits).
+        // Normalize both formats to seconds before checking the clock difference.
+        $omadaTimestampSeconds = $omadaTimestamp > 9999999999
+            ? intdiv($omadaTimestamp, 1000)
+            : $omadaTimestamp;
 
-        // abort_if(
-        //     abs(now()->timestamp - $omadaTimestamp) > 600,
-        //     422,
-        //     'Omada request imepitwa na muda. Tafadhali reconnect WiFi.'
-        // );
+        abort_if(
+            abs(now()->timestamp - $omadaTimestampSeconds) > 600,
+            422,
+            'Omada request imepitwa na muda. Tafadhali reconnect WiFi.'
+        );
 
         /*
          * Bind the captured context to the current Laravel session.
