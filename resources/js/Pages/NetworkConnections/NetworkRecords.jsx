@@ -216,6 +216,7 @@ export default function NetworkRecords({ records = {} }) {
                             <th>Subscription ID</th>
                             <th>Device ID</th>
                             <th>Status</th>
+                            <th>Expiry / Access Note</th>
                             <th>Started</th>
                             <th>Expires</th>
                             <th>Ended</th>
@@ -233,6 +234,7 @@ export default function NetworkRecords({ records = {} }) {
                                 <td>{item.subscription_id ?? '—'}</td>
                                 <td>{item.device_id ?? '—'}</td>
                                 <td><Status value={item.status} /></td>
+                                <td>{item.expiry_note || '—'}</td>
                                 <td>{date(item.started_at)}</td>
                                 <td>{date(item.expires_at)}</td>
                                 <td>{date(item.ended_at)}</td>

@@ -8,6 +8,8 @@ use App\Models\NetworkIntegration;
 use App\Models\WifiSession;
 use App\Models\NetworkLog;
 use App\Models\NetworkCommand;
+use App\Models\Organization;
+use App\Models\Site;
 use App\Services\Network\NetworkManager;
 use App\Services\Network\Omada\OmadaSessionManager;
 use Illuminate\Http\Request;
@@ -24,12 +26,14 @@ class NetworkConnectionController extends Controller
     /**
      * Display configured network controller integrations.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $canManageCredentials = auth()->user()
-            ->can('network.credentials.manage');
+        $user = $request->user();
+        $canManageCredentials = $user->can('network.credentials.manage');
+        $visibleSiteIds = $this->visibleSites($request)->select('id');
 
         $integrations = NetworkIntegration::query()
+            ->whereIn('site_id', $visibleSiteIds)
             ->with([
                 'organization:id,name',
                 'site:id,name,slug',
@@ -106,6 +110,7 @@ class NetworkConnectionController extends Controller
 
         // Credentials: never select or expose the encrypted secret.
         $credentials = NetworkCredential::query()
+            ->whereIn('site_id', $visibleSiteIds)
             ->with(['site:id,name', 'device:id'])
             ->latest('id')
             ->limit(10)
@@ -131,6 +136,7 @@ class NetworkConnectionController extends Controller
             ]);
 
         $commands = NetworkCommand::query()
+            ->whereIn('site_id', $visibleSiteIds)
             ->with([
                 'integration:id,name,provider',
                 'site:id,name',
@@ -169,9 +175,14 @@ class NetworkConnectionController extends Controller
             ]);
 
         $sessions = WifiSession::query()
+            ->whereIn('site_id', $visibleSiteIds)
+            ->orderByRaw(
+                "CASE WHEN status = 'expired' OR (status = 'active' AND expires_at IS NOT NULL AND expires_at <= ?) THEN 0 ELSE 1 END",
+                [now()]
+            )
             ->with(['site:id,name'])
             ->latest('id')
-            ->limit(10)
+            ->limit(50)
             ->get([
                 'id',
                 'site_id',
@@ -187,22 +198,34 @@ class NetworkConnectionController extends Controller
                 'status',
                 'created_at',
             ])
-            ->map(fn (WifiSession $session) => [
+            ->map(function (WifiSession $session) {
+                $expiredByTime = $session->status === 'active'
+                    && $session->expires_at
+                    && $session->expires_at->isPast();
+
+                $isExpired = $session->status === 'expired' || $expiredByTime;
+
+                return [
                 'id' => $session->id,
                 'site' => $session->site?->name,
                 'subscription_id' => $session->subscription_id,
                 'device_id' => $session->device_id,
                 'client_mac' => $session->client_mac,
                 'client_ip' => $session->client_ip,
-                'status' => $session->status,
+                'status' => $isExpired ? 'expired' : $session->status,
+                'expiry_note' => $isExpired
+                    ? 'Expired in NACPASI; Omada disconnect not verified.'
+                    : null,
                 'started_at' => $session->started_at?->toIso8601String(),
                 'expires_at' => $session->expires_at?->toIso8601String(),
                 'ended_at' => $session->ended_at?->toIso8601String(),
                 'bytes_in' => $session->bytes_in,
                 'bytes_out' => $session->bytes_out,
-            ]);
+                ];
+            });
 
         $logs = NetworkLog::query()
+            ->whereIn('site_id', $visibleSiteIds)
             ->with(['site:id,name', 'device:id'])
             ->latest('occurred_at')
             ->limit(10)
@@ -242,11 +265,11 @@ class NetworkConnectionController extends Controller
             'sessions' => $sessions,
             'logs' => $logs,
             'counts' => [
-                'integrations' => NetworkIntegration::count(),
-                'credentials' => NetworkCredential::count(),
-                'commands' => NetworkCommand::count(),
-                'sessions' => WifiSession::count(),
-                'logs' => NetworkLog::count(),
+                'integrations' => NetworkIntegration::whereIn('site_id', $visibleSiteIds)->count(),
+                'credentials' => NetworkCredential::whereIn('site_id', $visibleSiteIds)->count(),
+                'commands' => NetworkCommand::whereIn('site_id', $visibleSiteIds)->count(),
+                'sessions' => WifiSession::whereIn('site_id', $visibleSiteIds)->count(),
+                'logs' => NetworkLog::whereIn('site_id', $visibleSiteIds)->count(),
             ],
         ];
 
@@ -268,6 +291,13 @@ class NetworkConnectionController extends Controller
         abort_unless(
             $request->user()->can('network.credentials.manage'),
             403
+        );
+
+        abort_unless(
+            $this->visibleSites($request)
+                ->whereKey($integration->site_id)
+                ->exists(),
+            404
         );
 
         abort_unless($integration->provider === 'omada', 404);
@@ -410,9 +440,17 @@ class NetworkConnectionController extends Controller
      * Perform a fresh authentication test against a network controller.
      */
     public function test(
+        Request $request,
         NetworkIntegration $integration,
         NetworkManager $networkManager
     ): RedirectResponse {
+        abort_unless(
+            $this->visibleSites($request)
+                ->whereKey($integration->site_id)
+                ->exists(),
+            404
+        );
+
         $startedAt = hrtime(true);
 
         try {
@@ -464,4 +502,49 @@ class NetworkConnectionController extends Controller
             ]);
         }
     }
+
+    /**
+     * Organizations visible to the authenticated user.
+     */
+    private function visibleOrganizations(Request $request)
+    {
+        $user = $request->user();
+
+        if ($user->hasRole('super_admin')) {
+            return Organization::query();
+        }
+
+        return Organization::query()
+            ->where(function ($query) use ($user) {
+                $query->where('owner_user_id', $user->id)
+                    ->orWhereHas('users', function ($members) use ($user) {
+                        $members->where('users.id', $user->id)
+                            ->where('organization_user.status', 'active');
+                    });
+            });
+    }
+
+    /**
+     * Sites visible through organization or direct active site membership.
+     */
+    private function visibleSites(Request $request)
+    {
+        $user = $request->user();
+
+        if ($user->hasRole('super_admin')) {
+            return Site::query();
+        }
+
+        $organizationIds = $this->visibleOrganizations($request)->select('id');
+
+        return Site::query()
+            ->where(function ($query) use ($user, $organizationIds) {
+                $query->whereIn('organization_id', $organizationIds)
+                    ->orWhereHas('users', function ($members) use ($user) {
+                        $members->where('users.id', $user->id)
+                            ->where('site_user.status', 'active');
+                    });
+            });
+    }
+
 }
