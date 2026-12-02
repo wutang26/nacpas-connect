@@ -376,6 +376,16 @@ Route::prefix('portal')
         Route::get('/{site:slug}', [HotspotController::class, 'show'])
             ->name('show');
 
+        Route::get('/{site:slug}/notifications', [
+            \App\Http\Controllers\Portal\PortalNotificationController::class,
+            'index',
+        ])->name('notifications.index');
+
+        Route::post('/{site:slug}/notifications/dismiss', [
+            \App\Http\Controllers\Portal\PortalNotificationController::class,
+            'dismiss',
+        ])->middleware('throttle:30,1')->name('notifications.dismiss');
+
         Route::post('/{site:slug}/checkout', [
             \App\Http\Controllers\Portal\PaymentController::class,
             'checkout'

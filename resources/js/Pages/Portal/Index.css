@@ -1076,3 +1076,106 @@
         font-size: 9px;
     }
 }
+
+
+/* Portal subscription expiry notifications */
+.portal-notifications {
+    width: min(100% - 32px, 900px);
+    margin: 18px auto 0;
+    display: grid;
+    gap: 10px;
+}
+
+.portal-notification {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 15px 16px;
+    border: 1px solid;
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(18, 61, 43, 0.06);
+}
+
+.portal-notification.is-reminder {
+    background: #fff9e9;
+    border-color: #f0d58b;
+    color: #694d0a;
+}
+
+.portal-notification.is-expired {
+    background: #fff1f0;
+    border-color: #efb7b2;
+    color: #842b25;
+}
+
+.portal-notification-icon {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.75);
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.portal-notification-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.portal-notification-content strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.portal-notification-content p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.portal-notification-dismiss {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.65);
+    color: inherit;
+    font-size: 23px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.portal-notification-dismiss:hover {
+    background: rgba(255, 255, 255, 0.95);
+}
+
+.portal-notification-dismiss:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+    .portal-notifications {
+        width: calc(100% - 24px);
+        margin-top: 12px;
+    }
+
+    .portal-notification {
+        gap: 9px;
+        padding: 12px;
+    }
+
+    .portal-notification-content p {
+        font-size: 12px;
+    }
+}

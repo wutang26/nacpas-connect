@@ -88,6 +88,7 @@ export default function Index({
     const numberLocale = getNumberLocale(platformSettings.country);
 
     const [selectedPackage, setSelectedPackage] = useState(null);
+    const [portalNotifications, setPortalNotifications] = useState([]);
 
     // Navigation: packages or voucher.
     const [activeSection, setActiveSection] = useState(
@@ -156,6 +157,55 @@ export default function Index({
             setActiveSection('voucher');
         }
     }, [flash?.success]);
+
+
+    // Poll subscription expiry notifications while the portal is open.
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadPortalNotifications = async () => {
+            try {
+                const response = await fetch(
+                    `/portal/${site.slug}/notifications`,
+                    {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    }
+                );
+
+                if (!response.ok) return;
+
+                const result = await response.json();
+
+                if (!cancelled) {
+                    setPortalNotifications(
+                        Array.isArray(result.notifications)
+                            ? result.notifications
+                            : []
+                    );
+                }
+            } catch {
+                // Keep the portal usable if notification polling fails.
+            }
+        };
+
+        loadPortalNotifications();
+
+        const interval = window.setInterval(
+            loadPortalNotifications,
+            60000
+        );
+
+        return () => {
+            cancelled = true;
+            window.clearInterval(interval);
+        };
+    }, [site.slug]);
 
     const phone = data.phone;
 
@@ -227,6 +277,46 @@ export default function Index({
         });
     };
 
+
+    const handleDismissPortalNotification = async (notification) => {
+        try {
+            const csrfToken = document
+                .querySelector('meta[name="csrf-token"]')
+                ?.getAttribute('content');
+
+            const response = await fetch(
+                `/portal/${site.slug}/notifications/dismiss`,
+                {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                    },
+                    body: JSON.stringify({
+                        subscription_reference: notification.subscription_reference,
+                        type: notification.type,
+                    }),
+                }
+            );
+
+            if (!response.ok) return;
+
+            setPortalNotifications((current) =>
+                current.filter((item) =>
+                    !(
+                        item.subscription_reference === notification.subscription_reference
+                        && item.type === notification.type
+                    )
+                )
+            );
+        } catch {
+            // Do not hide the notification if the server did not confirm dismissal.
+        }
+    };
+
     return (
         <>
             <Head title={`${platformName} - WiFi Access - ${site.name}`} />
@@ -249,6 +339,57 @@ export default function Index({
                         Secure Portal
                     </div>
                 </header>
+
+                {portalNotifications.length > 0 && (
+                    <section
+                        className="portal-notifications"
+                        aria-label="Taarifa za kifurushi"
+                    >
+                        {portalNotifications.map((notification) => {
+                            const expired = notification.type === 'expired';
+
+                            return (
+                                <div
+                                    key={`${notification.subscription_reference}-${notification.type}`}
+                                    className={`portal-notification ${expired ? 'is-expired' : 'is-reminder'}`}
+                                    role={expired ? 'alert' : 'status'}
+                                    aria-live={expired ? 'assertive' : 'polite'}
+                                >
+                                    <div className="portal-notification-icon" aria-hidden="true">
+                                        {expired ? '!' : '⏰'}
+                                    </div>
+
+                                    <div className="portal-notification-content">
+                                        <strong>
+                                            {expired
+                                                ? 'Kifurushi kimeisha'
+                                                : 'Kifurushi kinakaribia kuisha'}
+                                        </strong>
+
+                                        <p>
+                                            {notification.package_name
+                                                ? `${notification.package_name}: `
+                                                : ''}
+                                            {expired
+                                                ? 'Muda wa kifurushi chako umeisha. Unaweza kununua kifurushi kingine kuendelea kutumia WiFi.'
+                                                : 'Kifurushi chako kitaisha ndani ya dakika 30 au chini. Jiandae kuongeza muda wa matumizi.'}
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        className="portal-notification-dismiss"
+                                        aria-label="Funga taarifa hii"
+                                        title="Funga taarifa"
+                                        onClick={() => handleDismissPortalNotification(notification)}
+                                    >
+                                        ×
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </section>
+                )}
 
                 <main className="portal-container">
 
