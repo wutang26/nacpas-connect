@@ -63,7 +63,7 @@ const isValidVoucherCode = (value) => {
         .replace(/[\s-]/g, '')
         .replace(/^NCP/, '');
 
-    return /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16}$/.test(raw);
+    return /^(?:[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}|[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16})$/.test(raw);
 };
 
 export default function Index({
@@ -775,7 +775,7 @@ export default function Index({
                                         id="voucher-code"
                                         type="text"
                                         name="voucher_code"
-                                        placeholder="NCP-XXXX-XXXX-XXXX-XXXX"
+                                        placeholder="NCP7K9X4M2A"
                                         autoComplete="off"
                                         spellCheck="false"
                                         maxLength={40}
@@ -790,8 +790,7 @@ export default function Index({
                                     {voucherData.voucher_code.length > 0 &&
                                         !voucherCodeValid && (
                                             <p className="voucher-field-error">
-                                                Ingiza voucher code yenye
-                                                herufi na namba 16 baada ya NCP.
+                                                Ingiza voucher code sahihi ya NACPASI.
                                             </p>
                                         )}
 

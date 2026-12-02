@@ -268,15 +268,15 @@ class VoucherBatchService
         $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
         for ($attempt = 0; $attempt < 10; $attempt++) {
-            $raw = '';
+            $random = '';
 
-            for ($i = 0; $i < 16; $i++) {
-                $raw .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            for ($i = 0; $i < 8; $i++) {
+                $random .= $alphabet[random_int(0, strlen($alphabet) - 1)];
             }
 
-            $code = 'NCP-' . implode('-', str_split($raw, 4));
+            $code = 'NCP' . $random;
 
-            if (!Voucher::where(
+            if (! Voucher::where(
                 'code_hash',
                 hash('sha256', $code)
             )->exists()) {

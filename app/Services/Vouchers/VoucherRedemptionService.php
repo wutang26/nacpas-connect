@@ -281,22 +281,31 @@ class VoucherRedemptionService
     private function normalizeCode(string $code): string
     {
         $code = strtoupper(trim($code));
-        $raw = preg_replace('/[\s-]+/', '', $code);
+        $raw = preg_replace('/[\\s-]+/', '', $code);
 
         if (str_starts_with($raw, 'NCP')) {
             $raw = substr($raw, 3);
         }
 
-        if (
-            strlen($raw) !== 16 ||
-            ! preg_match('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16}$/', $raw)
-        ) {
+        if (! preg_match('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]+$/', $raw)) {
             throw ValidationException::withMessages([
                 'voucher_code' => 'Ingiza voucher code sahihi.',
             ]);
         }
 
-        return 'NCP-' . implode('-', str_split($raw, 4));
+        // New format: NCP + 8 random characters.
+        if (strlen($raw) === 8) {
+            return 'NCP' . $raw;
+        }
+
+        // Legacy format: 16 random characters, with or without NCP prefix.
+        if (strlen($raw) === 16) {
+            return 'NCP-' . implode('-', str_split($raw, 4));
+        }
+
+        throw ValidationException::withMessages([
+            'voucher_code' => 'Ingiza voucher code sahihi.',
+        ]);
     }
 
     private function normalizePhone(string $phone): string
