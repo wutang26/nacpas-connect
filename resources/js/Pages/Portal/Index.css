@@ -1233,3 +1233,141 @@
         letter-spacing: 1px;
     }
 }
+/* =========================================
+   NACPASI - PROFESSIONAL MOBILE PACKAGE GRID
+   Always 2 cards per row on mobile
+========================================= */
+
+@media (max-width: 700px) {
+    .package-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        width: 100%;
+    }
+
+    .package-card {
+        width: 100%;
+        min-width: 0;
+        padding: 13px 11px;
+        border: 1px solid #e1eae3;
+        border-radius: 13px;
+        text-align: left;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+
+    .package-card:hover {
+        transform: translateY(-2px);
+    }
+
+    .package-card.active {
+        background: #f0faf3;
+        border: 1.5px solid #168348;
+        box-shadow: 0 0 0 2px rgba(22, 131, 72, .09);
+    }
+
+    .package-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+
+    .package-radio {
+        width: 14px;
+        height: 14px;
+        min-width: 14px;
+        margin-top: 2px;
+    }
+
+    .package-radio i {
+        width: 7px;
+        height: 7px;
+    }
+
+    .package-name {
+        font-size: 11px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .package-price {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 3px;
+    }
+
+    .package-price strong {
+        font-size: 21px;
+        letter-spacing: -0.7px;
+    }
+
+    .package-price span {
+        font-size: 9px;
+    }
+
+    .package-duration {
+        margin-top: 6px;
+        font-size: 10px;
+        font-weight: 600;
+        color: #64776a;
+    }
+
+    .package-divider {
+        display: block;
+        margin: 10px 0 8px;
+    }
+
+    .package-speeds {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .package-speeds div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 3px;
+        font-size: 9px;
+    }
+
+    .package-speeds strong {
+        font-size: 9px;
+        white-space: nowrap;
+    }
+
+    .package-description {
+        display: none;
+    }
+
+    .portal-panel {
+        padding: 15px;
+    }
+}
+
+/* Extra compact phones */
+@media (max-width: 360px) {
+    .package-grid {
+        gap: 7px;
+    }
+
+    .package-card {
+        padding: 11px 8px;
+    }
+
+    .package-name {
+        font-size: 10px;
+    }
+
+    .package-price strong {
+        font-size: 19px;
+    }
+
+    .package-speeds div,
+    .package-speeds strong {
+        font-size: 8px;
+    }
+}
