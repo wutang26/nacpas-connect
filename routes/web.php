@@ -249,20 +249,20 @@ Route::middleware('auth')->group(function () {
 
 //Welcome page Real Data Counter
 
-Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
+// Route::get('/', function () {
+//     return Inertia::render('Welcome', [
+//         'canLogin' => Route::has('login'),
+//         'canRegister' => Route::has('register'),
+//         'laravelVersion' => Application::VERSION,
+//         'phpVersion' => PHP_VERSION,
 
-        'platformStats' => [
-            'organizations' => Organization::count(),
-            'sites' => Site::count(),
-            'customers' => Customer::count(),
-        ],
-    ]);
-});
+//         'platformStats' => [
+//             'organizations' => Organization::count(),
+//             'sites' => Site::count(),
+//             'customers' => Customer::count(),
+//         ],
+//     ]);
+// });
 
 /*
 |--------------------------------------------------------------------------
