@@ -25,18 +25,18 @@ const formatDuration = (minutes) => {
     const duration = Number(minutes || 0);
 
     if (duration < 60) {
-        return `${duration} dakika`;
+        return `Dakika ${duration}`;
     }
 
     if (duration % 1440 === 0) {
-        return `${duration / 1440} siku`;
+        return `Siku ${duration / 1440}`;
     }
 
     if (duration % 60 === 0) {
-        return `${duration / 60} saa`;
+        return `Masaa ${duration / 60}`;
     }
 
-    return `${Math.floor(duration / 60)} saa ${duration % 60} dakika`;
+    return `Dakika ${Math.floor(duration / 60)} saa ${duration % 60}`;
 };
 
 const formatSpeed = (speed) => {
