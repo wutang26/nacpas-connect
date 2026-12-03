@@ -326,13 +326,17 @@ export default function Index({
                 {/* HEADER */}
                 <header className="portal-header">
                     <a href="/" className="portal-logo">
-                        <div className="portal-logo-icon">N</div>
+                    <img
+                        src="/images/logo.png"
+                        alt={`${platformName} Logo`}
+                        className="portal-logo-image"
+                    />
 
-                        <div className="portal-logo-text">
-                            <strong>{platformName}</strong>
-                            <span>{platformTagline}</span>
-                        </div>
-                    </a>
+                    <div className="portal-logo-text">
+                        <strong>{platformName}</strong>
+                        <span>{platformTagline}</span>
+                    </div>
+                </a>
 
                     <div className="portal-security">
                         <span className="security-dot"></span>

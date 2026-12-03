@@ -506,7 +506,40 @@ export default function AuthenticatedLayout({ children }) {
             >
                 {/* BRAND */}
 
-                <div className="sidebar-brand">
+                {/* NACPASI BRAND */}
+                    <div className="sidebar-brand">
+
+                        <Link
+                            href="/dashboard"
+                            className="brand-logo-link"
+                            title="NACPASI Dashboard"
+                        >
+                            <img
+                                src={
+                                    sidebarCollapsed
+                                        ? "/images/nacpasi-bird-mark.png"
+                                        : "/images/logo.png"
+                                }
+                                alt="NACPASI - Connect. Manage. Grow."
+                                className={
+                                    sidebarCollapsed
+                                        ? "brand-logo brand-logo-icon"
+                                        : "brand-logo brand-logo-full"
+                                }
+                            />
+                        </Link>
+
+                        <button
+                            type="button"
+                            className="sidebar-close"
+                            onClick={() => setSidebarOpen(false)}
+                            aria-label="Close sidebar"
+                        >
+                            ×
+                        </button>
+
+                    </div>
+                {/* <div className="sidebar-brand">
 
                     <div className="brand-logo">N</div>
 
@@ -525,7 +558,7 @@ export default function AuthenticatedLayout({ children }) {
                     >
                         ×
                     </button>
-                </div>
+                </div> */}
 
                 {/* SIDEBAR NAVIGATION */}
 

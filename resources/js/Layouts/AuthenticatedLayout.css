@@ -758,3 +758,45 @@
         display: none;
     }
 }
+
+/* NACPASI BRAND */
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 105px;
+    padding: 14px 12px;
+    position: relative;
+    overflow: hidden;
+}
+
+.brand-logo-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    text-decoration: none;
+}
+
+.brand-logo {
+    display: block;
+    object-fit: contain;
+    background: transparent;
+    border-radius: 0;
+}
+
+.brand-logo-full {
+    width: 100%;
+    max-width: 230px;
+    height: 78px;
+}
+
+.brand-logo-icon {
+    width: 52px;
+    height: 52px;
+}
+
+.nac-sidebar.collapsed .sidebar-brand {
+    min-height: 85px;
+    padding: 12px 5px;
+}
