@@ -34,22 +34,60 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\Organization;
 use App\Models\Site;
+use App\Models\SaasPlan;
 use App\Models\Customer;
 use Inertia\Inertia;
 
+// Route::get('/', function () {
+//     return Inertia::render('Welcome', [
+//         'canLogin' => Route::has('login'),
+//         'canRegister' => Route::has('register'),
+//         'laravelVersion' => Application::VERSION,
+//         'phpVersion' => PHP_VERSION,
+//     ]);
+// });
+
+/*
+|--------------------------------------------------------------------------
+| Public Welcome Page
+|--------------------------------------------------------------------------
+*/
+
 Route::get('/', function () {
+    $saasPlans = SaasPlan::query()
+        ->where('is_active', true)
+        ->orderBy('price_monthly')
+        ->get([
+            'id',
+            'name',
+            'code',
+            'description',
+            'price_monthly',
+            'price_annual',
+            'currency',
+            'max_sites',
+            'max_users',
+            'max_devices',
+            'features',
+        ]);
+
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
         'laravelVersion' => Application::VERSION,
         'phpVersion' => PHP_VERSION,
+
+        'platformStats' => [
+            'organizations' => Organization::count(),
+            'sites' => Site::count(),
+            'customers' => Customer::count(),
+        ],
+
+        'saasPlans' => $saasPlans,
     ]);
 });
 
-// Route::get('/dashboard', function () {
-//     return Inertia::render('Dashboard');
-// })->middleware(['auth', 'verified'])->name('dashboard');
-
+//Dshboard
 
 Route::get('/dashboard', function (Request $request) {
     $user = $request->user();

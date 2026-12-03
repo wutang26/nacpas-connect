@@ -2,6 +2,23 @@
 import { Head, Link } from '@inertiajs/react';
 import './Welcome.css';
 
+const formatPrice = (amount, currency = 'TZS') => {
+    const value = Number(amount || 0);
+
+    return `${currency} ${value.toLocaleString('en-TZ', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+    })}`;
+};
+
+const formatLimit = (value) => {
+    const number = Number(value ?? 0);
+
+    return number >= 999999
+        ? 'Unlimited'
+        : number.toLocaleString('en-TZ');
+};
+
 export default function Welcome({
     canLogin,
     canRegister,
@@ -10,8 +27,8 @@ export default function Welcome({
         sites: 0,
         customers: 0,
     },
+    saasPlans = [],
 }) {
-    // Site ya majaribio kwa sasa.
     const portalUrl = '/portal/nacpas-main-site';
 
     const features = [
@@ -55,7 +72,7 @@ export default function Welcome({
 
     return (
         <>
-            <Head title="NACPAS Connect - Smart WiFi Management" />
+            <Head title="NACPASI Connect - Smart WiFi Management" />
 
             <div className="welcome-page">
 
@@ -65,7 +82,7 @@ export default function Welcome({
                         <Link href="/" className="welcome-brand">
                             <img
                                 src="/images/logo.png"
-                                alt="NACPAS Connect"
+                                alt="NACPASI Connect"
                             />
 
                             <div>
@@ -243,14 +260,11 @@ export default function Welcome({
                                         </div>
 
                                         <div className="network-illustration">
-
-                                            {/* CONNECTION LINES */}
                                             <div className="network-line line-one"></div>
                                             <div className="network-line line-two"></div>
                                             <div className="network-line line-three"></div>
                                             <div className="network-line line-four"></div>
 
-                                            {/* CENTRAL WIFI */}
                                             <div className="network-center">
                                                 <div className="wifi-pulse pulse-one"></div>
                                                 <div className="wifi-pulse pulse-two"></div>
@@ -267,7 +281,6 @@ export default function Welcome({
                                                 </div>
                                             </div>
 
-                                            {/* CONNECTED DEVICES */}
                                             <div className="network-node node-one">
                                                 <span>📱</span>
                                             </div>
@@ -383,7 +396,7 @@ export default function Welcome({
                             )}
                         </div>
 
-                        {/* SUBSCRIPTION PLANS */}
+                        {/* DYNAMIC SUBSCRIPTION PLANS */}
                         <div className="about-visual">
                             <div className="subscription-plans-card">
 
@@ -397,83 +410,102 @@ export default function Welcome({
                                     </p>
                                 </div>
 
-                                <div className="subscription-plan">
-                                    <div className="plan-top">
-                                        <div>
-                                            <h4>Starter</h4>
-                                            <span>For small WiFi businesses</span>
+                                {saasPlans.length > 0 ? (
+                                    saasPlans.map((plan, index) => (
+                                        <div
+                                            className={`subscription-plan ${
+                                                index === 1 ? 'plan-featured' : ''
+                                            }`}
+                                            key={plan.id}
+                                        >
+                                            <div className="plan-top">
+                                                <div>
+                                                    <h4>{plan.name}</h4>
+
+                                                    <span>
+                                                        {plan.description ||
+                                                            'A flexible plan for your WiFi business.'}
+                                                    </span>
+                                                </div>
+
+                                                <span className={`plan-label ${
+                                                    index === 1 ? 'popular' : ''
+                                                }`}>
+                                                    {index === 1
+                                                        ? 'POPULAR'
+                                                        : plan.code}
+                                                </span>
+                                            </div>
+
+                                            <div className="plan-price">
+                                                <strong>
+                                                    {formatPrice(
+                                                        plan.price_monthly,
+                                                        plan.currency
+                                                    )}
+                                                </strong>
+
+                                                <span>Per month</span>
+
+                                                <div style={{
+                                                    marginTop: 6,
+                                                    fontSize: 12,
+                                                    color: '#64748b',
+                                                }}>
+                                                    Annual: {formatPrice(
+                                                        plan.price_annual,
+                                                        plan.currency
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <ul>
+                                                <li>
+                                                    ✓ Maximum {formatLimit(plan.max_sites)} sites
+                                                </li>
+
+                                                <li>
+                                                    ✓ Maximum {formatLimit(plan.max_users)} users
+                                                </li>
+
+                                                <li>
+                                                    ✓ Maximum {formatLimit(plan.max_devices)} devices
+                                                </li>
+
+                                                {(Array.isArray(plan.features)
+                                                    ? plan.features
+                                                    : []
+                                                ).map((feature, featureIndex) => (
+                                                    <li key={`${plan.id}-${featureIndex}`}>
+                                                        ✓ {feature}
+                                                    </li>
+                                                ))}
+                                            </ul>
+
+                                            {canRegister && (
+                                                <Link
+                                                    href="/register"
+                                                    className="about-button"
+                                                >
+                                                    Get Started →
+                                                </Link>
+                                            )}
                                         </div>
+                                    ))
+                                ) : (
+                                    <div className="subscription-plan">
+                                        <h4>Subscription Plans Coming Soon</h4>
 
-                                        <span className="plan-label">
-                                            STARTER
-                                        </span>
+                                        <p>
+                                            Our subscription plans will be
+                                            available shortly.
+                                        </p>
                                     </div>
-
-                                    <div className="plan-price">
-                                        <strong>Flexible</strong>
-                                        <span>Contact for pricing</span>
-                                    </div>
-
-                                    <ul>
-                                        <li>✓ WiFi site management</li>
-                                        <li>✓ Internet package management</li>
-                                        <li>✓ Customer management</li>
-                                        <li>✓ Basic reports</li>
-                                    </ul>
-                                </div>
-
-                                <div className="subscription-plan plan-featured">
-                                    <div className="plan-top">
-                                        <div>
-                                            <h4>Business</h4>
-                                            <span>For growing WiFi businesses</span>
-                                        </div>
-
-                                        <span className="plan-label popular">
-                                            POPULAR
-                                        </span>
-                                    </div>
-
-                                    <div className="plan-price">
-                                        <strong>Flexible</strong>
-                                        <span>Contact for pricing</span>
-                                    </div>
-
-                                    <ul>
-                                        <li>✓ Multiple site management</li>
-                                        <li>✓ Payment and subscription tracking</li>
-                                        <li>✓ Network monitoring</li>
-                                        <li>✓ Advanced reports</li>
-                                    </ul>
-                                </div>
-
-                                <div className="subscription-plan">
-                                    <div className="plan-top">
-                                        <div>
-                                            <h4>Enterprise</h4>
-                                            <span>For large WiFi operations</span>
-                                        </div>
-
-                                        <span className="plan-label">
-                                            CUSTOM
-                                        </span>
-                                    </div>
-
-                                    <div className="plan-price">
-                                        <strong>Custom</strong>
-                                        <span>Contact our team</span>
-                                    </div>
-
-                                    <ul>
-                                        <li>✓ Multiple organizations</li>
-                                        <li>✓ Advanced platform management</li>
-                                        <li>✓ Custom integrations</li>
-                                        <li>✓ Priority support</li>
-                                    </ul>
-                                </div>
+                                )}
 
                                 <div className="plans-footer">
                                     <span>⌁</span>
+
                                     <p>
                                         NACPASI Connect · Connect. Manage. Grow.
                                     </p>
@@ -532,7 +564,7 @@ export default function Welcome({
                         <div className="footer-brand">
                             <img
                                 src="/images/logo.png"
-                                alt="NACPAS Connect"
+                                alt="NACPASI Connect"
                             />
 
                             <div>
