@@ -358,9 +358,10 @@ export default function Welcome({
                 </section>
 
                 {/* ABOUT */}
+                
+                {/* ABOUT */}
                 <section className="welcome-about" id="about">
                     <div className="welcome-section-container about-container">
-
                         <div className="about-content">
                             <span>BUILT FOR INTERNET BUSINESSES</span>
 
@@ -395,126 +396,125 @@ export default function Welcome({
                                 </Link>
                             )}
                         </div>
+                    </div>
+                </section>
 
-                        {/* DYNAMIC SUBSCRIPTION PLANS */}
-                        <div className="about-visual">
-                            <div className="subscription-plans-card">
+                {/* SUBSCRIPTION PLANS */}
+                <section className="welcome-subscriptions" id="plans">
+                    <div className="welcome-section-container">
+                        <div className="section-heading">
+                            <span>NACPASI SUBSCRIPTIONS</span>
 
-                                <div className="plans-header">
-                                    <span>✦ NACPASI SUBSCRIPTIONS</span>
+                            <h2>Choose the Right Plan for Your Business</h2>
 
-                                    <h3>Choose Your Plan</h3>
+                            <p>
+                                Flexible subscription plans designed to help
+                                your WiFi business grow.
+                            </p>
+                        </div>
 
-                                    <p>
-                                        Flexible plans designed for your WiFi business.
-                                    </p>
-                                </div>
+                        {saasPlans.length > 0 ? (
+                            <div className="subscription-plans-grid">
+                                {saasPlans.map((plan, index) => (
+                                    <div
+                                        className={`subscription-plan ${
+                                            index === 1 ? 'plan-featured' : ''
+                                        }`}
+                                        key={plan.id}
+                                    >
+                                        {index === 1 && (
+                                            <div className="plan-popular-badge">
+                                                MOST POPULAR
+                                            </div>
+                                        )}
 
-                                {saasPlans.length > 0 ? (
-                                    saasPlans.map((plan, index) => (
-                                        <div
-                                            className={`subscription-plan ${
-                                                index === 1 ? 'plan-featured' : ''
-                                            }`}
-                                            key={plan.id}
-                                        >
-                                            <div className="plan-top">
-                                                <div>
-                                                    <h4>{plan.name}</h4>
+                                        <div className="plan-top">
+                                            <div>
+                                                <h4>{plan.name}</h4>
 
-                                                    <span>
-                                                        {plan.description ||
-                                                            'A flexible plan for your WiFi business.'}
-                                                    </span>
-                                                </div>
-
-                                                <span className={`plan-label ${
-                                                    index === 1 ? 'popular' : ''
-                                                }`}>
-                                                    {index === 1
-                                                        ? 'POPULAR'
-                                                        : plan.code}
+                                                <span>
+                                                    {plan.description ||
+                                                        'A flexible plan for your WiFi business.'}
                                                 </span>
                                             </div>
-
-                                            <div className="plan-price">
-                                                <strong>
-                                                    {formatPrice(
-                                                        plan.price_monthly,
-                                                        plan.currency
-                                                    )}
-                                                </strong>
-
-                                                <span>Per month</span>
-
-                                                <div style={{
-                                                    marginTop: 6,
-                                                    fontSize: 12,
-                                                    color: '#64748b',
-                                                }}>
-                                                    Annual: {formatPrice(
-                                                        plan.price_annual,
-                                                        plan.currency
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            <ul>
-                                                <li>
-                                                    ✓ Maximum {formatLimit(plan.max_sites)} sites
-                                                </li>
-
-                                                <li>
-                                                    ✓ Maximum {formatLimit(plan.max_users)} users
-                                                </li>
-
-                                                <li>
-                                                    ✓ Maximum {formatLimit(plan.max_devices)} devices
-                                                </li>
-
-                                                {(Array.isArray(plan.features)
-                                                    ? plan.features
-                                                    : []
-                                                ).map((feature, featureIndex) => (
-                                                    <li key={`${plan.id}-${featureIndex}`}>
-                                                        ✓ {feature}
-                                                    </li>
-                                                ))}
-                                            </ul>
-
-                                            {canRegister && (
-                                                <Link
-                                                    href="/register"
-                                                    className="about-button"
-                                                >
-                                                    Get Started →
-                                                </Link>
-                                            )}
                                         </div>
-                                    ))
-                                ) : (
-                                    <div className="subscription-plan">
-                                        <h4>Subscription Plans Coming Soon</h4>
 
-                                        <p>
-                                            Our subscription plans will be
-                                            available shortly.
-                                        </p>
+                                        <div className="plan-price">
+                                            <strong>
+                                                {formatPrice(
+                                                    plan.price_monthly,
+                                                    plan.currency
+                                                )}
+                                            </strong>
+
+                                            <span>Per month</span>
+
+                                            <div className="plan-annual-price">
+                                                Annual: {formatPrice(
+                                                    plan.price_annual,
+                                                    plan.currency
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="plan-divider"></div>
+
+                                        <ul>
+                                            <li>
+                                                <span>✓</span>
+                                                Maximum {formatLimit(plan.max_sites)} sites
+                                            </li>
+
+                                            <li>
+                                                <span>✓</span>
+                                                Maximum {formatLimit(plan.max_users)} users
+                                            </li>
+
+                                            <li>
+                                                <span>✓</span>
+                                                Maximum {formatLimit(plan.max_devices)} devices
+                                            </li>
+
+                                            {(Array.isArray(plan.features)
+                                                ? plan.features
+                                                : []
+                                            ).map((feature, featureIndex) => (
+                                                <li key={`${plan.id}-${featureIndex}`}>
+                                                    <span>✓</span>
+                                                    {feature}
+                                                </li>
+                                            ))}
+                                        </ul>
+
+                                        {canRegister && (
+                                            <Link
+                                                href="/register"
+                                                className="plan-select-button"
+                                            >
+                                                Get Started →
+                                            </Link>
+                                        )}
                                     </div>
-                                )}
-
-                                <div className="plans-footer">
-                                    <span>⌁</span>
-
-                                    <p>
-                                        NACPASI Connect · Connect. Manage. Grow.
-                                    </p>
-                                </div>
-
+                                ))}
                             </div>
+                        ) : (
+                            <div className="plans-empty-state">
+                                <h3>Subscription Plans Coming Soon</h3>
+                                <p>
+                                    Our subscription plans will be available shortly.
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="plans-footer">
+                            <span>⌁</span>
+                            <p>
+                                NACPASI Connect · Connect. Manage. Grow.
+                            </p>
                         </div>
                     </div>
                 </section>
+
 
                 {/* CTA */}
                 <section className="welcome-cta" id="contact">
