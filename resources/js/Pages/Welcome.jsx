@@ -94,7 +94,7 @@ export default function Welcome({
                         <nav className="welcome-nav-links">
                             <a href="#home">Home</a>
                             <a href="#features">Features</a>
-                            <a href="#about">About</a>
+                            <a href="#about">Pricing</a>
                             <a href="#contact">Contact</a>
                         </nav>
 
@@ -218,37 +218,31 @@ export default function Welcome({
                                     <div className="preview-stats">
                                         <div className="preview-stat">
                                             <span>Organizations</span>
-
                                             <strong>
                                                 {Number(
                                                     platformStats.organizations
                                                 ).toLocaleString()}
                                             </strong>
-
                                             <small>Managed businesses</small>
                                         </div>
 
                                         <div className="preview-stat">
                                             <span>Hotspot Sites</span>
-
                                             <strong>
                                                 {Number(
                                                     platformStats.sites
                                                 ).toLocaleString()}
                                             </strong>
-
                                             <small>Connected locations</small>
                                         </div>
 
                                         <div className="preview-stat">
                                             <span>WiFi Customers</span>
-
                                             <strong>
                                                 {Number(
                                                     platformStats.customers
                                                 ).toLocaleString()}
                                             </strong>
-
                                             <small>Customer accounts</small>
                                         </div>
                                     </div>
@@ -273,7 +267,6 @@ export default function Welcome({
                                                 <div className="wifi-center-content">
                                                     <span className="wifi-symbol">⌁</span>
                                                     <strong>WiFi</strong>
-
                                                     <small>
                                                         <span className="wifi-online-dot"></span>
                                                         Connected
@@ -349,7 +342,6 @@ export default function Welcome({
                                     </div>
 
                                     <h3>{feature.title}</h3>
-
                                     <p>{feature.description}</p>
                                 </div>
                             ))}
@@ -357,59 +349,20 @@ export default function Welcome({
                     </div>
                 </section>
 
-                {/* ABOUT */}
-                
-                {/* ABOUT */}
+                {/* PRICING - REPLACES OLD ABOUT SECTION */}
                 <section className="welcome-about" id="about">
-                    <div className="welcome-section-container about-container">
-                        <div className="about-content">
-                            <span>BUILT FOR INTERNET BUSINESSES</span>
-
-                            <h2>
-                                One Platform.
-                                <br />
-                                Multiple Sites.
-                                <br />
-                                Complete Control.
-                            </h2>
-
-                            <p>
-                                Whether you operate one public WiFi hotspot
-                                or manage multiple locations, NACPASI Connect
-                                gives you the tools to control your operations,
-                                serve your customers and grow your business.
-                            </p>
-
-                            <ul>
-                                <li>✓ Manage multiple organizations and sites</li>
-                                <li>✓ Create flexible internet packages</li>
-                                <li>✓ Track customer payments and sessions</li>
-                                <li>✓ Monitor network performance</li>
-                            </ul>
-
-                            {canRegister && (
-                                <Link
-                                    href="/register"
-                                    className="about-button"
-                                >
-                                    Start Managing Your WiFi →
-                                </Link>
-                            )}
-                        </div>
-                    </div>
-                </section>
-
-                {/* SUBSCRIPTION PLANS */}
-                <section className="welcome-subscriptions" id="plans">
                     <div className="welcome-section-container">
                         <div className="section-heading">
                             <span>NACPASI SUBSCRIPTIONS</span>
 
-                            <h2>Choose the Right Plan for Your Business</h2>
+                            <h2>
+                                Choose the Right Plan for Your Business
+                            </h2>
 
                             <p>
                                 Flexible subscription plans designed to help
-                                your WiFi business grow.
+                                your WiFi business grow. Choose the plan that
+                                matches your operations.
                             </p>
                         </div>
 
@@ -501,7 +454,8 @@ export default function Welcome({
                             <div className="plans-empty-state">
                                 <h3>Subscription Plans Coming Soon</h3>
                                 <p>
-                                    Our subscription plans will be available shortly.
+                                    Our subscription plans will be available
+                                    shortly.
                                 </p>
                             </div>
                         )}
@@ -514,7 +468,6 @@ export default function Welcome({
                         </div>
                     </div>
                 </section>
-
 
                 {/* CTA */}
                 <section className="welcome-cta" id="contact">
