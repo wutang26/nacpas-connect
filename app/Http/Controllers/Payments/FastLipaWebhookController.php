@@ -7,6 +7,7 @@ use App\Models\Payment;
 use App\Models\PaymentCallback;
 use App\Models\Subscription;
 use App\Services\Payments\FastLipaService;
+use App\Services\Payments\FastLipaNetworkFulfillment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,8 @@ class FastLipaWebhookController extends Controller
 {
     public function handle(
         Request $request,
-        FastLipaService $fastLipa
+        FastLipaService $fastLipa,
+        FastLipaNetworkFulfillment $networkFulfillment
     ): JsonResponse {
         /*
          * 1. Verify webhook signature.
@@ -185,6 +187,19 @@ class FastLipaWebhookController extends Controller
         );
 
         if ($callback->processing_status === 'processed') {
+            /*
+             * Payment verification is already complete.
+             * Recover network fulfillment without re-verifying,
+             * re-activating, or extending the subscription.
+             */
+            if (
+                $event === 'payment.completed' &&
+                $payment &&
+                $payment->status === 'successful'
+            ) {
+                $networkFulfillment->fulfill($payment->fresh());
+            }
+
             return response()->json([
                 'success' => true,
                 'message' => 'Callback already processed.',
@@ -346,8 +361,7 @@ class FastLipaWebhookController extends Controller
                 $payment,
                 $tranId,
                 $event,
-                $verifiedStatus,
-                $gatewayData
+                $verifiedStatus
             ) {
                 $lockedCallback = PaymentCallback::query()
                     ->lockForUpdate()
@@ -419,7 +433,12 @@ class FastLipaWebhookController extends Controller
                                     'initiation_state' => 'completed',
                                     'verified_by_fastlipa' => true,
                                     'verified_payment_status' => $verifiedStatus,
-                                    'verified_transaction' => $gatewayData,
+                                    'verified_transaction' => [
+                                        'tranid' => $tranId,
+                                        'payment_status' => $verifiedStatus,
+                                        'amount' => (string) $lockedPayment->amount,
+                                        'verified_at' => $now->toISOString(),
+                                    ],
                                 ]
                             ),
                         ]);
@@ -463,6 +482,32 @@ class FastLipaWebhookController extends Controller
                     'processed_at' => now(),
                 ]);
             });
+
+            /*
+             * Financial confirmation is committed before network work.
+             * An Omada failure must never roll back a confirmed payment.
+             */
+            if ($event === 'payment.completed') {
+                $confirmedPayment = Payment::find($payment->id);
+
+                if ($confirmedPayment) {
+                    $fulfillmentResult = $networkFulfillment->fulfill(
+                        $confirmedPayment
+                    );
+
+                    if (!($fulfillmentResult['success'] ?? false)) {
+                        Log::warning(
+                            'FastLipa payment confirmed but Omada fulfillment is not complete.',
+                            [
+                                'reference' => $reference,
+                                'payment_id' => $confirmedPayment->id,
+                                'fulfillment_status' =>
+                                    $fulfillmentResult['status'] ?? 'unknown',
+                            ]
+                        );
+                    }
+                }
+            }
 
             return response()->json([
                 'success' => true,

@@ -218,6 +218,89 @@ class DeviceClaimServiceTest extends TestCase
         );
     }
 
+
+    public function test_fastlipa_verified_payment_creates_pending_wifi_session(): void
+    {
+        $fixture = $this->createFixture();
+
+        $payment = $fixture['payment'];
+        $payment->update(['provider' => 'fastlipa']);
+
+        $session = app(DeviceClaimService::class)->claimForVerifiedPayment(
+            $payment,
+            $fixture['subscription'],
+            'aa:bb:cc:dd:ee:20',
+            '192.168.10.120'
+        );
+
+        $this->assertSame('AA:BB:CC:DD:EE:20', $session->client_mac);
+        $this->assertSame('192.168.10.120', $session->client_ip);
+        $this->assertSame('pending', $session->status);
+        $this->assertNull($session->started_at);
+        $this->assertDatabaseCount('wifi_sessions', 1);
+    }
+
+    public function test_fastlipa_claim_returns_existing_session_for_same_mac(): void
+    {
+        $fixture = $this->createFixture();
+        $fixture['payment']->update(['provider' => 'fastlipa']);
+
+        $service = app(DeviceClaimService::class);
+
+        $first = $service->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:21'
+        );
+
+        $second = $service->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'aa-bb-cc-dd-ee-21'
+        );
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertDatabaseCount('wifi_sessions', 1);
+    }
+
+    public function test_fastlipa_claim_rejects_unconfirmed_payment(): void
+    {
+        $fixture = $this->createFixture();
+
+        $fixture['payment']->update([
+            'provider' => 'fastlipa',
+            'status' => 'pending',
+            'paid_at' => null,
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'A verified successful FastLipa payment is required.'
+        );
+
+        app(DeviceClaimService::class)->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:22'
+        );
+    }
+
+    public function test_fastlipa_claim_rejects_payment_from_another_provider(): void
+    {
+        $fixture = $this->createFixture();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'A verified successful FastLipa payment is required.'
+        );
+
+        app(DeviceClaimService::class)->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:23'
+        );
+    }
+
     private function createFixture(int $deviceLimit = 1): array
     {
         $user = User::factory()->create();

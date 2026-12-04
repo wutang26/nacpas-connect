@@ -2,6 +2,7 @@
 
 namespace App\Services\Network;
 
+use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\VoucherRedemption;
 use App\Models\WifiSession;
@@ -126,6 +127,124 @@ class DeviceClaimService
                 'client_ip' => $clientIp,
                 'started_at' => null,
                 'expires_at' => $subscription->expires_at,
+                'ended_at' => null,
+                'bytes_in' => 0,
+                'bytes_out' => 0,
+                'status' => 'pending',
+            ]);
+        }, 3);
+    }
+
+
+    /**
+     * Claim a WiFi device after FastLipa payment has been independently
+     * verified and the subscription has been activated.
+     *
+     * This method never accepts a plaintext access token.
+     */
+    public function claimForVerifiedPayment(
+        Payment $payment,
+        Subscription $subscription,
+        string $clientMac,
+        ?string $clientIp = null
+    ): WifiSession {
+        $clientMac = $this->normalizeMac($clientMac);
+        $clientIp = $this->normalizeIp($clientIp);
+
+        return DB::transaction(function () use (
+            $payment,
+            $subscription,
+            $clientMac,
+            $clientIp
+        ) {
+            // Keep payment-before-subscription lock order consistent
+            // with the FastLipa webhook transaction.
+            $lockedPayment = Payment::query()
+                ->lockForUpdate()
+                ->findOrFail($payment->id);
+
+            $lockedSubscription = Subscription::query()
+                ->lockForUpdate()
+                ->findOrFail($subscription->id);
+
+            if (
+                $lockedPayment->provider !== 'fastlipa' ||
+                $lockedPayment->status !== 'successful' ||
+                ! $lockedPayment->paid_at
+            ) {
+                throw new InvalidArgumentException(
+                    'A verified successful FastLipa payment is required.'
+                );
+            }
+
+            if (
+                (int) $lockedPayment->subscription_id !==
+                (int) $lockedSubscription->id
+            ) {
+                throw new InvalidArgumentException(
+                    'Payment does not belong to this subscription.'
+                );
+            }
+
+            if (
+                (int) $lockedPayment->customer_id !==
+                (int) $lockedSubscription->customer_id
+            ) {
+                throw new InvalidArgumentException(
+                    'Payment customer does not match the subscription.'
+                );
+            }
+
+            if ($lockedSubscription->status !== 'active') {
+                throw new InvalidArgumentException(
+                    'The subscription is not active.'
+                );
+            }
+
+            if (
+                ! $lockedSubscription->expires_at ||
+                $lockedSubscription->expires_at->lessThanOrEqualTo(now())
+            ) {
+                throw new InvalidArgumentException(
+                    'The subscription has expired.'
+                );
+            }
+
+            $snapshot = $lockedSubscription->package_snapshot ?? [];
+            $deviceLimit = (int) ($snapshot['device_limit'] ?? 0);
+
+            if ($deviceLimit < 1) {
+                throw new InvalidArgumentException(
+                    'The subscription has an invalid device limit.'
+                );
+            }
+
+            $existingSession = $lockedSubscription->wifiSessions()
+                ->where('client_mac', $clientMac)
+                ->first();
+
+            if ($existingSession) {
+                return $existingSession;
+            }
+
+            $registeredDevices = $lockedSubscription->wifiSessions()
+                ->whereNotNull('client_mac')
+                ->count();
+
+            if ($registeredDevices >= $deviceLimit) {
+                throw new InvalidArgumentException(
+                    'The subscription has reached its device limit.'
+                );
+            }
+
+            return WifiSession::create([
+                'site_id' => $lockedSubscription->site_id,
+                'subscription_id' => $lockedSubscription->id,
+                'customer_id' => $lockedSubscription->customer_id,
+                'client_mac' => $clientMac,
+                'client_ip' => $clientIp,
+                'started_at' => null,
+                'expires_at' => $lockedSubscription->expires_at,
                 'ended_at' => null,
                 'bytes_in' => 0,
                 'bytes_out' => 0,

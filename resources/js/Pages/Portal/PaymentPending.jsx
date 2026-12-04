@@ -22,16 +22,54 @@ const getNumberLocale = (country) => {
 };
 
 const getPaymentState = (payment) => {
+    const networkStatus = payment.network_authorization_status || 'not_started';
+    const wifiStatus = payment.wifi_session_status;
+
     if (
         payment.status === 'successful' &&
-        payment.subscription_status === 'active'
+        payment.subscription_status === 'active' &&
+        networkStatus === 'authorized' &&
+        wifiStatus === 'active'
     ) {
         return {
             type: 'success',
-            label: 'MALIPO YAMETHIBITISHWA',
+            label: 'INTERNET IMEUNGANISHWA',
             title: 'Malipo yamefanikiwa!',
             description:
-                'FastLipa imethibitisha malipo yako na kifurushi chako kimeanzishwa.',
+                'Malipo yamethibitishwa na Omada imeidhinisha kifaa chako. Unaweza kuendelea kutumia internet.',
+        };
+    }
+
+    if (payment.status === 'successful' && networkStatus === 'failed') {
+        return {
+            type: 'uncertain',
+            label: 'MALIPO YAMETHIBITISHWA',
+            title: 'Internet bado haijaunganishwa',
+            description:
+                'FastLipa imethibitisha malipo yako, lakini Omada haijaidhinisha kifaa. Usilipe tena. Tafadhali wasiliana na msimamizi wa NACPASI akusaidie.',
+        };
+    }
+
+    if (
+        payment.status === 'successful' &&
+        networkStatus === 'unknown'
+    ) {
+        return {
+            type: 'uncertain',
+            label: 'MALIPO YAMETHIBITISHWA',
+            title: 'Tunathibitisha muunganisho wa internet',
+            description:
+                'Malipo yako yamethibitishwa. Majibu ya mwisho kutoka Omada hayajapatikana bado. Usilipe tena wala kuanzisha ombi jingine.',
+        };
+    }
+
+    if (payment.status === 'successful') {
+        return {
+            type: 'pending',
+            label: 'MALIPO YAMETHIBITISHWA',
+            title: 'Tunaunganisha internet yako',
+            description:
+                'FastLipa imethibitisha malipo yako. NACPASI inatuma ruhusa kwa Omada ili kifaa chako kipate internet. Tafadhali subiri.',
         };
     }
 
@@ -70,7 +108,7 @@ const getPaymentState = (payment) => {
         label: 'INASUBIRI MALIPO',
         title: 'Subiri ombi la malipo kwenye simu yako',
         description:
-            'Ombi la malipo limepokelewa na mfumo. Angalia simu yako kwa USSD Push kutoka kwa mtandao wako wa simu.',
+            'Angalia simu yako kwa USSD Push kutoka kwa mtandao wako wa simu na uthibitishe malipo.',
     };
 };
 
@@ -92,6 +130,21 @@ export default function PaymentPending({ site, payment }) {
     const state = getPaymentState(payment);
 
     const isPending = payment.status === 'pending';
+
+    const networkStatus = payment.network_authorization_status || 'not_started';
+
+    const isNetworkPending =
+        payment.status === 'successful' &&
+        ['not_started', 'queued', 'authorizing'].includes(networkStatus);
+
+    const shouldPoll = isPending || isNetworkPending;
+
+    const canRefresh =
+        payment.status === 'pending' ||
+        (
+            payment.status === 'successful' &&
+            !(networkStatus === 'authorized' && payment.wifi_session_status === 'active')
+        );
 
     const refreshPayment = () => {
         if (refreshing) {
@@ -115,7 +168,7 @@ export default function PaymentPending({ site, payment }) {
      * This does not initiate another FastLipa transaction.
      */
     useEffect(() => {
-        if (!isPending) {
+        if (!shouldPoll) {
             return undefined;
         }
 
@@ -128,7 +181,7 @@ export default function PaymentPending({ site, payment }) {
         }, 8000);
 
         return () => window.clearInterval(interval);
-    }, [isPending]);
+    }, [shouldPoll]);
 
     return (
         <>
@@ -240,6 +293,25 @@ export default function PaymentPending({ site, payment }) {
                             </strong>
                         </div>
 
+                        <div>
+                            <span>Hali ya internet</span>
+                            <strong className={`status-value ${
+                                networkStatus === 'authorized' &&
+                                payment.wifi_session_status === 'active'
+                                    ? 'success'
+                                    : networkStatus === 'failed'
+                                        ? 'failed'
+                                        : 'pending'
+                            }`}>
+                                {networkStatus === 'authorized' &&
+                                payment.wifi_session_status === 'active'
+                                    ? 'CONNECTED'
+                                    : networkStatus === 'authorized'
+                                        ? 'AUTHORIZED'
+                                        : networkStatus.toUpperCase()}
+                            </strong>
+                        </div>
+
                         {payment.provider_reference && (
                             <div>
                                 <span>FastLipa Transaction</span>
@@ -260,19 +332,26 @@ export default function PaymentPending({ site, payment }) {
                         )}
                     </div>
 
-                    {payment.status === 'successful' && (
+                    {payment.status === 'successful' && networkStatus !== 'authorized' && (
                         <div className="payment-success-note">
-                            <strong>Malipo yamethibitishwa.</strong>
+                            <strong>
+                                {networkStatus === 'failed'
+                                    ? 'Malipo yako yako salama; internet inahitaji msaada.'
+                                    : networkStatus === 'unknown'
+                                        ? 'Malipo yamethibitishwa; hali ya Omada haijulikani.'
+                                        : 'Malipo yamethibitishwa.'}
+                            </strong>
                             <p>
-                                Kifurushi kimeanzishwa kwenye mfumo wa NACPASI.
-                                Uwezeshaji wa internet kupitia kifaa cha Omada
-                                bado unasubiri kukamilika kwa integration ya
-                                kifaa hicho.
+                                {networkStatus === 'failed'
+                                    ? 'Usilipe tena. Msimamizi anahitaji kukagua authorization ya kifaa chako.'
+                                    : networkStatus === 'unknown'
+                                        ? 'Usilipe tena. Mfumo unasubiri uthibitisho wa hali ya kifaa kutoka Omada.'
+                                        : 'Tafadhali subiri wakati NACPASI inaunganisha kifaa chako na Omada.'}
                             </p>
                         </div>
                     )}
 
-                    {payment.status === 'pending' && (
+                    {canRefresh && (
                         <button
                             type="button"
                             className="payment-refresh-button"

@@ -19,13 +19,7 @@ return new class extends Migration
                 ->constrained()
                 ->restrictOnDelete();
 
-            $table->enum('provider', [
-                'mpesa',
-                'tigopesa',
-                'airtelmoney',
-                'halopesa',
-                'other',
-            ]);
+            $table->string('provider', 50)->default('other');
 
             $table->string('provider_reference')->nullable();
             $table->string('internal_reference')->unique();

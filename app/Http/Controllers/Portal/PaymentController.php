@@ -50,6 +50,11 @@ class PaymentController extends Controller
             $request->session()->getId()
         );
 
+        $sessionContextKey = "wifi_portal_context_token:{$site->id}";
+
+        $contextToken = ($validated['context_token'] ?? null)
+            ?: $request->session()->get($sessionContextKey);
+
         /*
          * Normalize Tanzanian mobile numbers.
          */
@@ -108,7 +113,8 @@ class PaymentController extends Controller
             $site,
             $validated,
             $phone,
-            $sessionHash
+            $sessionHash,
+            $contextToken
         ) {
             $package = $site->packages()
                 ->where('id', $validated['package_id'])
@@ -131,9 +137,9 @@ class PaymentController extends Controller
              */
             $portalContext = null;
 
-            if (!empty($validated['context_token'])) {
+            if (!empty($contextToken)) {
                 $portalContext = WifiPortalContext::query()
-                    ->where('context_token', $validated['context_token'])
+                    ->where('context_token', $contextToken)
                     ->where('site_id', $site->id)
                     ->where('session_hash', $sessionHash)
                     ->where('context_status', 'captured')
@@ -533,6 +539,27 @@ class PaymentController extends Controller
                 '=',
                 'subscriptions.id'
             )
+            ->leftJoin('wifi_portal_contexts', function ($join) use ($site) {
+                $join->on(
+                    'wifi_portal_contexts.payment_id',
+                    '=',
+                    'payments.id'
+                )->on(
+                    'wifi_portal_contexts.subscription_id',
+                    '=',
+                    'subscriptions.id'
+                )->where(
+                    'wifi_portal_contexts.site_id',
+                    '=',
+                    $site->id
+                );
+            })
+            ->leftJoin(
+                'wifi_sessions',
+                'wifi_portal_contexts.wifi_session_id',
+                '=',
+                'wifi_sessions.id'
+            )
             ->where('payments.internal_reference', $reference)
             ->where('subscriptions.site_id', $site->id)
             ->select([
@@ -550,6 +577,10 @@ class PaymentController extends Controller
                 'subscriptions.reference as subscription_reference',
                 'subscriptions.package_name',
                 'subscriptions.status as subscription_status',
+
+                'wifi_portal_contexts.authorization_status as network_authorization_status',
+                'wifi_portal_contexts.last_error as network_error',
+                'wifi_sessions.status as wifi_session_status',
             ])
             ->first();
 
@@ -594,6 +625,15 @@ class PaymentController extends Controller
 
                 'subscription_status' =>
                     $payment->subscription_status,
+
+                'network_authorization_status' =>
+                    $payment->network_authorization_status ?? 'not_started',
+
+                'network_error' =>
+                    $payment->network_error,
+
+                'wifi_session_status' =>
+                    $payment->wifi_session_status,
 
                 'created_at' => $payment->created_at,
                 'paid_at' => $payment->paid_at,
