@@ -908,6 +908,10 @@ html {
    SUBSCRIPTION PLANS
 ===================================================== */
 
+/* =====================================================
+   SUBSCRIPTION PLANS
+===================================================== */
+
 .welcome-subscriptions {
     padding: 95px 0;
     background:
@@ -924,19 +928,23 @@ html {
     margin: 0 auto 48px;
 }
 
+/* Two balanced cards per row */
 .subscription-plans-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
     gap: 25px;
+    width: 100%;
+    max-width: 1050px;
+    margin: 0 auto;
 }
 
-/* Individual plan card */
 .subscription-plan {
     position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
+    width: 100%;
     padding: 30px 26px;
     margin: 0;
     background: #ffffff;
@@ -955,7 +963,6 @@ html {
     box-shadow: 0 15px 35px rgba(18, 61, 43, 0.12);
 }
 
-/* Featured plan */
 .subscription-plan.plan-featured {
     border: 2px solid #218653;
     box-shadow: 0 12px 32px rgba(33, 134, 83, 0.12);
@@ -993,7 +1000,6 @@ html {
     line-height: 1.7;
 }
 
-/* Pricing */
 .subscription-plan .plan-price {
     display: block;
     margin-top: 18px;
@@ -1031,7 +1037,6 @@ html {
     background: #e8eee9;
 }
 
-/* Plan features */
 .subscription-plan ul {
     display: flex;
     flex-direction: column;
@@ -1057,7 +1062,6 @@ html {
     font-weight: 900;
 }
 
-/* Plan action */
 .plan-select-button {
     display: block;
     width: 100%;
@@ -1089,7 +1093,67 @@ html {
     background: #176b40;
 }
 
-/* Empty plans state */
+/* Custom plan card */
+.custom-plan-card {
+    border: 1px dashed #218653;
+    background: linear-gradient(145deg, #ffffff, #f0faf3);
+}
+
+.custom-plan-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 6px 11px;
+    margin-bottom: 15px;
+    color: #176b40;
+    background: #dcfce7;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.custom-plan-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+}
+
+.custom-whatsapp-button,
+.custom-email-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 14px;
+    border-radius: 9px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    transition: all 0.2s ease;
+}
+
+.custom-whatsapp-button {
+    color: #ffffff;
+    background: #15803d;
+    border: 1px solid #15803d;
+}
+
+.custom-whatsapp-button:hover {
+    color: #ffffff;
+    background: #166534;
+}
+
+.custom-email-link {
+    color: #14532d;
+    background: #ffffff;
+    border: 1px solid #cfe5d5;
+}
+
+.custom-email-link:hover {
+    background: #eaf7ee;
+}
+
 .plans-empty-state {
     padding: 45px 20px;
     background: #ffffff;
@@ -1108,7 +1172,6 @@ html {
     font-size: 14px;
 }
 
-/* Plans footer */
 .welcome-subscriptions .plans-footer {
     display: flex;
     align-items: center;
@@ -1127,6 +1190,7 @@ html {
 .welcome-subscriptions .plans-footer p {
     margin: 0;
 }
+
 
 /* =====================================================
    CTA
@@ -1409,14 +1473,14 @@ html {
     }
 
     .subscription-plans-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
 
-    .subscription-plan:last-child:nth-child(odd) {
-        grid-column: 1 / -1;
-        width: calc(50% - 9px);
-        justify-self: center;
-    }
+.subscription-plan:last-child:nth-child(odd) {
+    grid-column: auto;
+    width: 100%;
+}
 }
 
 @media (max-width: 760px) {

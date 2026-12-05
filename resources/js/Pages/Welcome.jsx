@@ -19,6 +19,27 @@ const formatLimit = (value) => {
         : number.toLocaleString('en-TZ');
 };
 
+const CUSTOM_PLAN = {
+    id: 'custom-plan',
+    name: 'Custom Plan',
+    code: 'custom',
+    description:
+        'A tailored solution designed around your business requirements.',
+    price_monthly: 0,
+    price_annual: 0,
+    currency: 'TZS',
+    max_sites: 999999,
+    max_users: 999999,
+    max_devices: 999999,
+    features: [
+        'Custom subscription pricing',
+        'Flexible site and device limits',
+        'Tailored platform configuration',
+        'Dedicated onboarding and support',
+        'Business-specific requirements',
+    ],
+};
+
 export default function Welcome({
     canLogin,
     canRegister,
@@ -69,6 +90,20 @@ export default function Welcome({
                 'Control customer access, manage sessions and monitor your network securely.',
         },
     ];
+
+    // Keep database plans and add Custom Plan only when it is missing.
+    const existingPlans = Array.isArray(saasPlans) ? saasPlans : [];
+
+    const pricingPlans = [
+        ...existingPlans.filter((plan) => plan.code !== 'custom'),
+        existingPlans.find((plan) => plan.code === 'custom') || CUSTOM_PLAN,
+    ];
+
+    const whatsappMessage = encodeURIComponent(
+        'Hello NACPASI, I would like to get a quotation for the Custom Plan. Please share more details.'
+    );
+
+    const whatsappUrl = `https://wa.me/255746856656?text=${whatsappMessage}`;
 
     return (
         <>
@@ -349,7 +384,7 @@ export default function Welcome({
                     </div>
                 </section>
 
-                {/* PRICING - REPLACES OLD ABOUT SECTION */}
+                {/* PRICING */}
                 <section className="welcome-about" id="about">
                     <div className="welcome-section-container">
                         <div className="section-heading">
@@ -366,18 +401,28 @@ export default function Welcome({
                             </p>
                         </div>
 
-                        {saasPlans.length > 0 ? (
-                            <div className="subscription-plans-grid">
-                                {saasPlans.map((plan, index) => (
+                        <div className="subscription-plans-grid">
+                            {pricingPlans.map((plan, index) => {
+                                const isCustom = plan.code === 'custom';
+
+                                return (
                                     <div
                                         className={`subscription-plan ${
                                             index === 1 ? 'plan-featured' : ''
+                                        } ${
+                                            isCustom ? 'custom-plan-card' : ''
                                         }`}
                                         key={plan.id}
                                     >
                                         {index === 1 && (
                                             <div className="plan-popular-badge">
                                                 MOST POPULAR
+                                            </div>
+                                        )}
+
+                                        {isCustom && (
+                                            <div className="custom-plan-badge">
+                                                TAILORED SOLUTION
                                             </div>
                                         )}
 
@@ -393,72 +438,107 @@ export default function Welcome({
                                         </div>
 
                                         <div className="plan-price">
-                                            <strong>
-                                                {formatPrice(
-                                                    plan.price_monthly,
-                                                    plan.currency
-                                                )}
-                                            </strong>
+                                            {isCustom ? (
+                                                <strong>CONTACT US</strong>
+                                            ) : (
+                                                <strong>
+                                                    {formatPrice(
+                                                        plan.price_monthly,
+                                                        plan.currency
+                                                    )}
+                                                </strong>
+                                            )}
 
-                                            <span>Per month</span>
+                                            <span>
+                                                {isCustom
+                                                    ? 'Custom pricing'
+                                                    : 'Per month'}
+                                            </span>
 
-                                            <div className="plan-annual-price">
-                                                Annual: {formatPrice(
-                                                    plan.price_annual,
-                                                    plan.currency
-                                                )}
-                                            </div>
+                                            {!isCustom && (
+                                                <div className="plan-annual-price">
+                                                    Annual:{' '}
+                                                    {formatPrice(
+                                                        plan.price_annual,
+                                                        plan.currency
+                                                    )}
+                                                </div>
+                                            )}
                                         </div>
 
                                         <div className="plan-divider"></div>
 
                                         <ul>
-                                            <li>
-                                                <span>✓</span>
-                                                Maximum {formatLimit(plan.max_sites)} sites
-                                            </li>
+                                            {!isCustom && (
+                                                <>
+                                                    <li>
+                                                        <span>✓</span>
+                                                        Maximum{' '}
+                                                        {formatLimit(plan.max_sites)}{' '}
+                                                        sites
+                                                    </li>
 
-                                            <li>
-                                                <span>✓</span>
-                                                Maximum {formatLimit(plan.max_users)} users
-                                            </li>
+                                                    <li>
+                                                        <span>✓</span>
+                                                        Maximum{' '}
+                                                        {formatLimit(plan.max_users)}{' '}
+                                                        users
+                                                    </li>
 
-                                            <li>
-                                                <span>✓</span>
-                                                Maximum {formatLimit(plan.max_devices)} devices
-                                            </li>
+                                                    <li>
+                                                        <span>✓</span>
+                                                        Maximum{' '}
+                                                        {formatLimit(plan.max_devices)}{' '}
+                                                        devices
+                                                    </li>
+                                                </>
+                                            )}
 
                                             {(Array.isArray(plan.features)
                                                 ? plan.features
                                                 : []
                                             ).map((feature, featureIndex) => (
-                                                <li key={`${plan.id}-${featureIndex}`}>
+                                                <li
+                                                    key={`${plan.id}-${featureIndex}`}
+                                                >
                                                     <span>✓</span>
                                                     {feature}
                                                 </li>
                                             ))}
                                         </ul>
 
-                                        {canRegister && (
-                                            <Link
-                                                href="/register"
-                                                className="plan-select-button"
-                                            >
-                                                Get Started →
-                                            </Link>
+                                        {isCustom ? (
+                                            <div className="custom-plan-actions">
+                                                <a
+                                                    href={whatsappUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="plan-select-button custom-whatsapp-button"
+                                                >
+                                                    Get a Custom Quote →
+                                                </a>
+
+                                                <a
+                                                    href="mailto:admin@nacpasi.co.tz?subject=Custom%20Plan%20Quotation"
+                                                    className="custom-email-link"
+                                                >
+                                                    ✉ Email Us
+                                                </a>
+                                            </div>
+                                        ) : (
+                                            canRegister && (
+                                                <Link
+                                                    href="/register"
+                                                    className="plan-select-button"
+                                                >
+                                                    Get Started →
+                                                </Link>
+                                            )
                                         )}
                                     </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="plans-empty-state">
-                                <h3>Subscription Plans Coming Soon</h3>
-                                <p>
-                                    Our subscription plans will be available
-                                    shortly.
-                                </p>
-                            </div>
-                        )}
+                                );
+                            })}
+                        </div>
 
                         <div className="plans-footer">
                             <span>⌁</span>
