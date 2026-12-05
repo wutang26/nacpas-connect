@@ -412,7 +412,7 @@
     min-height: 36px;
     padding: 8px 10px;
     border-radius: 5px;
-    color: #53665a;
+    color: #ffffff;
     font-size: 11px;
     font-weight: 550;
     text-decoration: none;
@@ -421,12 +421,12 @@
 
 .settings-submenu-link:hover {
     background: #f0f6f1;
-    color: #218653;
+    color: #ffffff;
 }
 
 .settings-submenu-link.active {
-    background: #eaf4ed;
-    color: #187443;
+     background: #eaf4ed;
+    color: #ffffff;
     font-weight: 700;
 }
 
