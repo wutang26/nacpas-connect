@@ -50,6 +50,8 @@ const {
         timezone
     );
 
+    // Static Hnadling
+
    const statistics = [
     {
         title: 'Organizations',
