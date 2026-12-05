@@ -327,7 +327,7 @@ export default function Index({
                 <header className="portal-header">
                     <a href="/" className="portal-logo">
                     <img
-                        src="/images/logo.png"
+                        src="/images/logo.webp"
                         alt={`${platformName} Logo`}
                         className="portal-logo-image"
                     />
