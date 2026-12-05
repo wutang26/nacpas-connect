@@ -5,32 +5,25 @@ namespace App\Http\Controllers\Payments;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\PaymentCallback;
-use App\Models\Subscription;
-use App\Services\Payments\FastLipaService;
-use App\Services\Payments\FastLipaNetworkFulfillment;
+use App\Services\Payments\FastLipaPaymentConfirmationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 use Throwable;
 
 class FastLipaWebhookController extends Controller
 {
     public function handle(
         Request $request,
-        FastLipaService $fastLipa,
-        FastLipaNetworkFulfillment $networkFulfillment
+        FastLipaPaymentConfirmationService $confirmation
     ): JsonResponse {
         /*
-         * 1. Verify webhook signature.
+         * 1. Verify webhook signature against the original raw body.
          */
         $secret = config('services.fastlipa.webhook_secret');
 
         if (!$secret) {
-            Log::critical(
-                'FastLipa webhook secret is not configured.'
-            );
+            Log::critical('FastLipa webhook secret is not configured.');
 
             return response()->json([
                 'success' => false,
@@ -38,9 +31,7 @@ class FastLipaWebhookController extends Controller
             ], 503);
         }
 
-        $signature = $request->header(
-            'X-FastLipa-Signature'
-        );
+        $signature = $request->header('X-FastLipa-Signature');
 
         if (
             !$signature ||
@@ -61,9 +52,7 @@ class FastLipaWebhookController extends Controller
         );
 
         if (!hash_equals($expectedSignature, $signature)) {
-            Log::warning(
-                'FastLipa webhook signature verification failed.'
-            );
+            Log::warning('FastLipa webhook signature verification failed.');
 
             return response()->json([
                 'success' => false,
@@ -72,10 +61,9 @@ class FastLipaWebhookController extends Controller
         }
 
         /*
-         * 2. Validate FastLipa payload.
+         * 2. Validate callback structure.
          */
         $payload = $request->json()->all();
-
         $event = $payload['event'] ?? null;
         $data = $payload['data'] ?? null;
 
@@ -86,12 +74,8 @@ class FastLipaWebhookController extends Controller
             ], 422);
         }
 
-        $tranId = $data['tranid']
-            ?? $data['tranID']
-            ?? null;
-
+        $tranId = $data['tranid'] ?? $data['tranID'] ?? null;
         $reference = $data['reference'] ?? null;
-
         $callbackStatus = strtoupper(
             (string) ($data['payment_status'] ?? '')
         );
@@ -112,25 +96,11 @@ class FastLipaWebhookController extends Controller
             ], 422);
         }
 
-        /*
-         * Check callback status against the event.
-         */
         if (
-            $event === 'payment.completed' &&
-            $callbackStatus !== 'COMPLETED'
-        ) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Callback status does not match event.',
-            ], 422);
-        }
-
-        if (
-            $event === 'payment.cancelled' &&
-            !in_array(
-                $callbackStatus,
-                ['CANCELLED', 'FAILED'],
-                true
+            ($event === 'payment.completed' && $callbackStatus !== 'COMPLETED') ||
+            (
+                $event === 'payment.cancelled' &&
+                !in_array($callbackStatus, ['CANCELLED', 'FAILED'], true)
             )
         ) {
             return response()->json([
@@ -140,11 +110,7 @@ class FastLipaWebhookController extends Controller
         }
 
         /*
-         * 3. Generate deterministic event ID.
-         *
-         * FastLipa sample payload does not include event_id.
-         * The same transaction and event therefore produce
-         * the same ID when FastLipa retries delivery.
+         * 3. Deterministic callback ID protects against duplicate delivery.
          */
         $eventId = $payload['event_id']
             ?? ($tranId . ':' . $event . ':' . $callbackStatus);
@@ -161,17 +127,13 @@ class FastLipaWebhookController extends Controller
         }
 
         /*
-         * 4. Find local payment.
+         * 4. Match callback reference to our internal payment reference.
          */
         $payment = Payment::query()
             ->where('provider', 'fastlipa')
             ->where('internal_reference', $reference)
             ->first();
 
-        /*
-         * firstOrCreate handles concurrent insertion
-         * using the unique provider/event_id index.
-         */
         $callback = PaymentCallback::firstOrCreate(
             [
                 'provider' => 'fastlipa',
@@ -186,38 +148,15 @@ class FastLipaWebhookController extends Controller
             ]
         );
 
-        if ($callback->processing_status === 'processed') {
-            /*
-             * Payment verification is already complete.
-             * Recover network fulfillment without re-verifying,
-             * re-activating, or extending the subscription.
-             */
-            if (
-                $event === 'payment.completed' &&
-                $payment &&
-                $payment->status === 'successful'
-            ) {
-                $networkFulfillment->fulfill($payment->fresh());
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Callback already processed.',
-            ]);
-        }
-
         if (!$payment) {
             $callback->update([
                 'processing_status' => 'failed',
             ]);
 
-            Log::warning(
-                'FastLipa callback has no matching payment.',
-                [
-                    'reference' => $reference,
-                    'tranid' => $tranId,
-                ]
-            );
+            Log::warning('FastLipa callback has no matching payment.', [
+                'reference' => $reference,
+                'tranid' => $tranId,
+            ]);
 
             return response()->json([
                 'success' => false,
@@ -226,7 +165,7 @@ class FastLipaWebhookController extends Controller
         }
 
         /*
-         * 5. Prevent transaction ID reuse.
+         * 5. Protect against a transaction ID being assigned to another payment.
          */
         $anotherPayment = Payment::query()
             ->where('provider', 'fastlipa')
@@ -254,281 +193,78 @@ class FastLipaWebhookController extends Controller
         }
 
         /*
-         * 6. Verify directly with FastLipa.
-         * Webhook data alone is not enough to activate a package.
+         * 6. One confirmation path for both webhook and reconciliation.
+         *
+         * This independently checks transaction ID, amount and final status
+         * with FastLipa before changing financial records.
          */
         try {
-            $gatewayResult = $fastLipa->transactionStatus(
-                $tranId
+            $result = $confirmation->confirm(
+                $payment->fresh(),
+                $tranId,
+                $event
             );
 
-            $gatewayBody = $gatewayResult['body'] ?? null;
+            if (!($result['success'] ?? false)) {
+                $callback->update([
+                    'processing_status' => 'failed',
+                ]);
 
-            if (
-                !($gatewayResult['successful'] ?? false) ||
-                !is_array($gatewayBody)
-            ) {
-                throw new RuntimeException(
-                    'FastLipa status request was unsuccessful.'
-                );
-            }
+                Log::warning('FastLipa webhook could not confirm payment.', [
+                    'reference' => $reference,
+                    'tranid' => $tranId,
+                    'verification_status' => $result['status'] ?? 'unknown',
+                ]);
 
-            $gatewayData = $gatewayBody['data'] ?? null;
-
-            if (!is_array($gatewayData)) {
-                throw new RuntimeException(
-                    'FastLipa returned invalid transaction data.'
-                );
-            }
-
-            $verifiedTranId = $gatewayData['tranid']
-                ?? $gatewayData['tranID']
-                ?? null;
-
-            $verifiedStatus = strtoupper(
-                (string) (
-                    $gatewayData['payment_status'] ?? ''
-                )
-            );
-
-            $verifiedAmount = $gatewayData['amount'] ?? null;
-
-            if (
-                !is_string($verifiedTranId) ||
-                !hash_equals($tranId, $verifiedTranId)
-            ) {
-                throw new RuntimeException(
-                    'FastLipa transaction ID mismatch.'
-                );
-            }
-
-            if (
-                !is_numeric($verifiedAmount) ||
-                !is_finite((float) $verifiedAmount)
-            ) {
-                throw new RuntimeException(
-                    'FastLipa returned an invalid amount.'
-                );
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment verification is not complete.',
+                    'status' => $result['status'] ?? 'verification_failed',
+                ], 503);
             }
 
             /*
-             * Compare amounts in cents.
-             */
-            $gatewayAmountCents = (int) round(
-                (float) $verifiedAmount * 100
-            );
-
-            $localAmountCents = (int) round(
-                (float) $payment->amount * 100
-            );
-
-            if ($gatewayAmountCents !== $localAmountCents) {
-                throw new RuntimeException(
-                    'FastLipa transaction amount mismatch.'
-                );
-            }
-
-            /*
-             * Verify final status.
+             * A completed event must result in a confirmed payment.
+             * Network fulfillment may still be pending; that does not
+             * invalidate the confirmed financial transaction.
              */
             if (
                 $event === 'payment.completed' &&
-                $verifiedStatus !== 'COMPLETED'
+                !($result['payment_confirmed'] ?? false)
             ) {
-                throw new RuntimeException(
-                    'FastLipa has not confirmed payment as COMPLETED.'
-                );
-            }
-
-            if (
-                $event === 'payment.cancelled' &&
-                !in_array(
-                    $verifiedStatus,
-                    ['CANCELLED', 'FAILED'],
-                    true
-                )
-            ) {
-                throw new RuntimeException(
-                    'FastLipa has not confirmed payment cancellation.'
-                );
-            }
-
-            /*
-             * 7. Apply result atomically.
-             */
-            DB::transaction(function () use (
-                $callback,
-                $payment,
-                $tranId,
-                $event,
-                $verifiedStatus
-            ) {
-                $lockedCallback = PaymentCallback::query()
-                    ->lockForUpdate()
-                    ->findOrFail($callback->id);
-
-                /*
-                 * A concurrent request may have finished
-                 * processing this callback already.
-                 */
-                if (
-                    $lockedCallback->processing_status === 'processed'
-                ) {
-                    return;
-                }
-
-                $lockedPayment = Payment::query()
-                    ->lockForUpdate()
-                    ->findOrFail($payment->id);
-
-                if (
-                    $lockedPayment->provider_reference &&
-                    $lockedPayment->provider_reference !== $tranId
-                ) {
-                    throw new RuntimeException(
-                        'Payment is linked to another FastLipa transaction.'
-                    );
-                }
-
-                $subscription = Subscription::query()
-                    ->where('id', $lockedPayment->subscription_id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                /*
-                 * COMPLETED: activate subscription only after
-                 * FastLipa confirms payment and amount.
-                 */
-                if ($event === 'payment.completed') {
-                    if ($subscription->duration_minutes <= 0) {
-                        throw new RuntimeException(
-                            'Subscription duration must be greater than zero.'
-                        );
-                    }
-
-                    /*
-                     * Do not reset an already active subscription
-                     * or extend its expiry on duplicate callbacks.
-                     */
-                    if ($lockedPayment->status !== 'successful') {
-                        $now = now();
-
-                        $subscription->update([
-                            'status' => 'active',
-                            'starts_at' => $now,
-                            'expires_at' => $now->copy()->addMinutes(
-                                (int) $subscription->duration_minutes
-                            ),
-                            'activated_at' => $now,
-                        ]);
-
-                        $lockedPayment->update([
-                            'status' => 'successful',
-                            'provider_reference' => $tranId,
-                            'paid_at' => $now,
-                            'metadata' => array_merge(
-                                $lockedPayment->metadata ?? [],
-                                [
-                                    'payment_initiated' => true,
-                                    'initiation_state' => 'completed',
-                                    'verified_by_fastlipa' => true,
-                                    'verified_payment_status' => $verifiedStatus,
-                                    'verified_transaction' => [
-                                        'tranid' => $tranId,
-                                        'payment_status' => $verifiedStatus,
-                                        'amount' => (string) $lockedPayment->amount,
-                                        'verified_at' => $now->toISOString(),
-                                    ],
-                                ]
-                            ),
-                        ]);
-                    }
-                }
-
-                /*
-                 * CANCELLED: never downgrade a successful payment.
-                 */
-                if (
-                    $event === 'payment.cancelled' &&
-                    $lockedPayment->status === 'pending'
-                ) {
-                    $lockedPayment->update([
-                        'status' => 'failed',
-                        'provider_reference' => $tranId,
-                        'metadata' => array_merge(
-                            $lockedPayment->metadata ?? [],
-                            [
-                                'initiation_state' => 'cancelled',
-                                'verified_by_fastlipa' => true,
-                                'verified_payment_status' => $verifiedStatus,
-                            ]
-                        ),
-                    ]);
-
-                    if ($subscription->status === 'pending') {
-                        $subscription->update([
-                            'status' => 'cancelled',
-                        ]);
-                    }
-                }
-
-                /*
-                 * Mark callback processed in the same transaction.
-                 */
-                $lockedCallback->update([
-                    'payment_id' => $lockedPayment->id,
-                    'signature_verified' => true,
-                    'processing_status' => 'processed',
-                    'processed_at' => now(),
+                $callback->update([
+                    'processing_status' => 'failed',
                 ]);
-            });
 
-            /*
-             * Financial confirmation is committed before network work.
-             * An Omada failure must never roll back a confirmed payment.
-             */
-            if ($event === 'payment.completed') {
-                $confirmedPayment = Payment::find($payment->id);
-
-                if ($confirmedPayment) {
-                    $fulfillmentResult = $networkFulfillment->fulfill(
-                        $confirmedPayment
-                    );
-
-                    if (!($fulfillmentResult['success'] ?? false)) {
-                        Log::warning(
-                            'FastLipa payment confirmed but Omada fulfillment is not complete.',
-                            [
-                                'reference' => $reference,
-                                'payment_id' => $confirmedPayment->id,
-                                'fulfillment_status' =>
-                                    $fulfillmentResult['status'] ?? 'unknown',
-                            ]
-                        );
-                    }
-                }
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Payment has not been confirmed.',
+                ], 503);
             }
+
+            $callback->update([
+                'payment_id' => $payment->id,
+                'signature_verified' => true,
+                'processing_status' => 'processed',
+                'processed_at' => now(),
+            ]);
 
             return response()->json([
                 'success' => true,
                 'message' => 'Callback processed successfully.',
+                'payment_status' => $result['payment_status'] ?? null,
+                'fulfillment_status' => $result['status'] ?? null,
             ]);
         } catch (Throwable $exception) {
-            /*
-             * Keep failed callbacks retryable.
-             */
             $callback->update([
                 'processing_status' => 'failed',
             ]);
 
-            Log::error(
-                'FastLipa webhook processing failed.',
-                [
-                    'reference' => $reference,
-                    'tranid' => $tranId,
-                    'error' => $exception->getMessage(),
-                ]
-            );
+            Log::error('FastLipa webhook processing failed.', [
+                'reference' => $reference,
+                'tranid' => $tranId,
+                'error' => $exception->getMessage(),
+            ]);
 
             return response()->json([
                 'success' => false,
