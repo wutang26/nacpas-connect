@@ -180,13 +180,18 @@ class NetworkConnectionController extends Controller
                 "CASE WHEN status = 'expired' OR (status = 'active' AND expires_at IS NOT NULL AND expires_at <= ?) THEN 0 ELSE 1 END",
                 [now()]
             )
-            ->with(['site:id,name'])
+            ->with([
+                'site:id,name',
+                'customer:id,name,phone',
+                'subscription:id,customer_id,package_id,package_name,amount,package_snapshot,status,expires_at',
+            ])
             ->latest('id')
             ->limit(50)
             ->get([
                 'id',
                 'site_id',
                 'subscription_id',
+                'customer_id',
                 'device_id',
                 'client_mac',
                 'client_ip',
@@ -209,6 +214,15 @@ class NetworkConnectionController extends Controller
                 'id' => $session->id,
                 'site' => $session->site?->name,
                 'subscription_id' => $session->subscription_id,
+                'customer_name' => $session->customer?->name,
+                'customer_phone' => $session->customer?->phone,
+                'package_name' => $session->subscription?->package_name
+                    ?: data_get(
+                        $session->subscription?->package_snapshot,
+                        'name'
+                    ),
+                'subscription_status' => $session->subscription?->status,
+                'amount' => $session->subscription?->amount,
                 'device_id' => $session->device_id,
                 'client_mac' => $session->client_mac,
                 'client_ip' => $session->client_ip,

@@ -1,5 +1,227 @@
 import './NetworkRecords.css';
 
+import { router } from '@inertiajs/react';
+import { useEffect, useMemo, useState } from 'react';
+
+const MINUTE_MS = 60 * 1000;
+
+function expiryState(session, now) {
+    const status = String(session.status || 'unknown').toLowerCase();
+
+    if (status === 'disconnected') return 'disconnected';
+    if (status === 'expired') return 'expired';
+
+    if (!session.expires_at) return status === 'active' ? 'active' : status;
+
+    const expiry = new Date(session.expires_at).getTime();
+    if (!Number.isFinite(expiry)) return status === 'active' ? 'active' : status;
+    if (expiry <= now) return 'expired';
+
+    if (status !== 'active') return status;
+
+    const remaining = expiry - now;
+    if (remaining <= 5 * MINUTE_MS) return 'critical';
+    if (remaining <= 30 * MINUTE_MS) return 'expiring';
+
+    return 'active';
+}
+
+function expiryCountdown(session, now) {
+    if (String(session.status || '').toLowerCase() === 'disconnected') {
+        return 'Disconnected';
+    }
+
+    if (!session.expires_at) return 'No expiry';
+
+    const expiry = new Date(session.expires_at).getTime();
+    if (!Number.isFinite(expiry)) return 'Unknown';
+
+    const total = Math.max(0, Math.floor((expiry - now) / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+
+    return [hours, minutes, seconds]
+        .map((part) => String(part).padStart(2, '0'))
+        .join(':');
+}
+
+function LiveExpiryMonitor({ sessions = [] }) {
+    const [now, setNow] = useState(() => Date.now());
+    const [filter, setFilter] = useState('all');
+    const [search, setSearch] = useState('');
+
+    useEffect(() => {
+        const tick = window.setInterval(() => setNow(Date.now()), 1000);
+        const refresh = window.setInterval(() => {
+            router.reload({
+                only: ['records'],
+                preserveState: true,
+                preserveScroll: true,
+            });
+        }, 20000);
+
+        return () => {
+            window.clearInterval(tick);
+            window.clearInterval(refresh);
+        };
+    }, []);
+
+    const classified = useMemo(
+        () => sessions.map((session) => ({
+            ...session,
+            monitor_state: expiryState(session, now),
+        })),
+        [sessions, now]
+    );
+
+    const counts = useMemo(() => ({
+        all: classified.length,
+        active: classified.filter((item) => item.monitor_state === 'active').length,
+        expiring: classified.filter((item) => item.monitor_state === 'expiring').length,
+        critical: classified.filter((item) => item.monitor_state === 'critical').length,
+        expired: classified.filter((item) => item.monitor_state === 'expired').length,
+    }), [classified]);
+
+    const filtered = useMemo(() => {
+        const term = search.trim().toLowerCase();
+
+        return classified.filter((session) => {
+            const matchesState = filter === 'all'
+                || session.monitor_state === filter;
+            const searchable = [
+                session.customer_name,
+                session.customer_phone,
+                session.client_mac,
+                session.client_ip,
+                session.site,
+                session.package_name,
+                session.subscription_id,
+            ].filter(Boolean).join(' ').toLowerCase();
+
+            return matchesState && (!term || searchable.includes(term));
+        });
+    }, [classified, filter, search]);
+
+    const options = [
+        ['all', 'All'],
+        ['active', 'Active'],
+        ['expiring', 'Expiring Soon'],
+        ['critical', 'Critical'],
+        ['expired', 'Expired'],
+    ];
+
+    return (
+        <section className="ncr-expiry-monitor">
+            <div className="ncr-expiry-heading">
+                <div>
+                    <span className="ncr-eyebrow">LIVE SESSION TRACKING</span>
+                    <h3>WiFi Session Expiry Monitor</h3>
+                    <p>Countdown updates every second; records refresh from the server every 20 seconds.</p>
+                </div>
+                <span className="ncr-live-indicator"><span /> LIVE</span>
+            </div>
+
+            <div className="ncr-expiry-summary">
+                {[
+                    ['All Sessions', counts.all, 'all'],
+                    ['Active', counts.active, 'active'],
+                    ['Expiring Soon', counts.expiring, 'expiring'],
+                    ['Critical', counts.critical, 'critical'],
+                    ['Expired', counts.expired, 'expired'],
+                ].map(([label, value, key]) => (
+                    <button
+                        type="button"
+                        key={key}
+                        className={`ncr-expiry-stat ncr-expiry-stat-${key} ${filter === key ? 'selected' : ''}`}
+                        onClick={() => setFilter(key)}
+                    >
+                        <span>{label}</span>
+                        <strong>{value}</strong>
+                    </button>
+                ))}
+            </div>
+
+            <div className="ncr-expiry-controls">
+                <div className="ncr-expiry-filters">
+                    {options.map(([value, label]) => (
+                        <button
+                            type="button"
+                            key={value}
+                            className={filter === value ? 'selected' : ''}
+                            onClick={() => setFilter(value)}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+                <input
+                    type="search"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search customer, phone, MAC, IP, site..."
+                    aria-label="Search WiFi sessions"
+                />
+            </div>
+
+            {filtered.length === 0 ? (
+                <div className="ncr-expiry-empty">
+                    No sessions match the selected filter or search.
+                </div>
+            ) : (
+                <div className="ncr-expiry-list">
+                    {filtered.map((session) => {
+                        const state = session.monitor_state;
+                        const expired = state === 'expired';
+                        const disconnected = state === 'disconnected';
+
+                        return (
+                            <article className={`ncr-expiry-card ncr-expiry-card-${state}`} key={session.id}>
+                                <div className="ncr-expiry-card-main">
+                                    <div className="ncr-expiry-customer">
+                                        <strong>{session.customer_name || 'Customer not linked'}</strong>
+                                        <span>{session.customer_phone || 'No phone recorded'}</span>
+                                    </div>
+                                    <span className={`ncr-status ncr-status-${state}`}>
+                                        {state === 'expiring' ? 'Expiring Soon' : state.replaceAll('_', ' ')}
+                                    </span>
+                                </div>
+
+                                <div className="ncr-expiry-details">
+                                    <div><span>Package</span><strong>{session.package_name || '—'}</strong></div>
+                                    <div><span>Site</span><strong>{session.site || '—'}</strong></div>
+                                    <div><span>Client MAC</span><strong className="ncr-mono">{session.client_mac || '—'}</strong></div>
+                                    <div><span>Client IP</span><strong className="ncr-mono">{session.client_ip || '—'}</strong></div>
+                                    <div><span>Started</span><strong>{date(session.started_at)}</strong></div>
+                                    <div><span>Expires At</span><strong>{date(session.expires_at)}</strong></div>
+                                </div>
+
+                                <div className="ncr-expiry-card-footer">
+                                    <div>
+                                        <span>TIME REMAINING</span>
+                                        <strong className="ncr-countdown">
+                                            {expired ? '00:00:00' : expiryCountdown(session, now)}
+                                        </strong>
+                                    </div>
+                                    <div className="ncr-expiry-actions">
+                                        {expired && !disconnected && (
+                                            <small>Expired in NACPASI. Omada disconnect is not verified. Open Omada separately to check the client.</small>
+                                        )}
+                                        {disconnected && (
+                                            <small>Session marked disconnected in NACPASI.</small>
+                                        )}
+                                    </div>
+                                </div>
+                            </article>
+                        );
+                    })}
+                </div>
+            )}
+        </section>
+    );
+}
+
+
 function date(value) {
     if (!value) return '—';
 
@@ -199,6 +421,8 @@ export default function NetworkRecords({ records = {} }) {
                     </tbody>
                 </table>
             </Section>
+
+            <LiveExpiryMonitor sessions={sessions} />
 
             <Section
                 title="WiFi Sessions"
