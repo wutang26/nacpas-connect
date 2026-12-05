@@ -12,6 +12,11 @@ use App\Models\Site;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WifiSession;
+use App\Models\WifiPortalContext;
+use App\Services\Network\Adapters\OmadaAdapter;
+use App\Services\Network\Omada\OmadaSessionManager;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use App\Services\Network\NetworkCommandProcessor;
 use App\Services\Network\NetworkManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -400,6 +405,76 @@ class NetworkCommandProcessorTest extends TestCase
             'status' => 'pending',
             'attempts' => 0,
         ]);
+    }
+
+    public function test_omada_authorization_accepts_radio_id_zero_and_sends_it_to_controller(): void
+    {
+        $fixture = $this->createFixture();
+
+        $integration = $fixture['integration'];
+        $integration->update([
+            'controller_url' => 'https://omada.example.test',
+            'settings' => [
+                'controller_id' => 'test-controller-id',
+            ],
+        ]);
+
+        $context = WifiPortalContext::create([
+            'context_token' => (string) Str::uuid(),
+            'session_hash' => str_repeat('a', 64),
+            'site_id' => $fixture['site']->id,
+            'subscription_id' => $fixture['subscription']->id,
+            'wifi_session_id' => $fixture['session']->id,
+            'client_mac' => $fixture['session']->client_mac,
+            'client_ip' => $fixture['session']->client_ip,
+            'ap_mac' => 'A8:29:DC:8C:C9:88',
+            'ssid_name' => 'NACPASI CONNECT',
+            'radio_id' => '0',
+            'controller_site_id' => 'test-controller-site-id',
+            'redirect_url' => 'http://connectivitycheck.gstatic.com/generate_204',
+            'context_status' => 'attached',
+            'authorization_status' => 'queued',
+            'authorization_attempts' => 0,
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        $this->mock(
+            OmadaSessionManager::class,
+            function (MockInterface $mock) use ($integration): void {
+                $mock->shouldReceive('getSession')
+                    ->once()
+                    ->withArgs(fn ($received) =>
+                        $received->id === $integration->id
+                    )
+                    ->andReturn([
+                        'csrf_token' => 'test-csrf-token',
+                        'session_cookie' => 'test-session-cookie',
+                    ]);
+            }
+        );
+
+        Http::fake([
+            'https://omada.example.test/test-controller-id/api/v2/hotspot/extPortal/auth'
+                => Http::response(['errorCode' => 0], 200),
+        ]);
+
+        $result = app(OmadaAdapter::class)->authorizeClient(
+            $integration,
+            $fixture['session']
+        );
+
+        $this->assertTrue($result['success']);
+        $this->assertSame(
+            'Client authorization successfully confirmed by Omada.',
+            $result['message']
+        );
+
+        Http::assertSent(function (Request $request): bool {
+            return $request->url() ===
+                    'https://omada.example.test/test-controller-id/api/v2/hotspot/extPortal/auth'
+                && $request['radioId'] === '0'
+                && $request['clientMac'] === 'AA:BB:CC:DD:EE:02';
+        });
     }
 
     private function createFixture(): array

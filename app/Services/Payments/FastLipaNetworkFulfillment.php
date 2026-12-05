@@ -138,7 +138,7 @@ class FastLipaNetworkFulfillment
                     ! $context->client_ip ||
                     ! $context->ap_mac ||
                     ! $context->ssid_name ||
-                    ! $context->radio_id ||
+                    ($context->radio_id === null || trim((string) $context->radio_id) === '') ||
                     ! $context->controller_site_id ||
                     ! $context->redirect_url
                 ) {

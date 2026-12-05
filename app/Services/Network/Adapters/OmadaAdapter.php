@@ -82,7 +82,7 @@ class OmadaAdapter implements NetworkAdapterInterface
             empty($context->client_ip) ||
             empty($context->ap_mac) ||
             empty($context->ssid_name) ||
-            empty($context->radio_id) ||
+            ($context->radio_id === null || trim((string) $context->radio_id) === '') ||
             empty($context->controller_site_id) ||
             empty($context->redirect_url)
         ) {
