@@ -24,43 +24,13 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * Apply platform timezone before controllers execute.
+     * Keep platform settings available without changing the backend timezone.
      */
     public function handle(Request $request, Closure $next): Response
     {
         $settings = PlatformSettings::all();
 
-        // Keep settings available for the share() method.
         $request->attributes->set('platform_settings', $settings);
-
-        // $timezone = $settings['timezone'] ?? 'Africa/Dar_es_Salaam';
-
-        // // Only accept valid PHP timezone identifiers.
-        // if (
-        //     is_string($timezone) &&
-        //     in_array($timezone, timezone_identifiers_list(), true)
-        // ) {
-        //     config(['app.timezone' => $timezone]);
-
-        //     date_default_timezone_set($timezone);
-        // }
-            
-        $timezone = $settings['timezone'] ?? 'Africa/Dar_es_Salaam';
-
-        $validTimezone = is_string($timezone)
-            && in_array(
-                $timezone,
-                \DateTimeZone::listIdentifiers(),
-                true
-            );
-
-        if (!$validTimezone) {
-            $timezone = 'Africa/Dar_es_Salaam';
-        }
-
-        config(['app.timezone' => $timezone]);
-
-        date_default_timezone_set($timezone);
 
         return parent::handle($request, $next);
     }

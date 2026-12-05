@@ -36,11 +36,18 @@ class ReconcileFastLipaPayments extends Command
             ->where('provider', 'fastlipa')
             ->where('status', 'pending')
             ->whereNotNull('provider_reference')
-            ->where('provider_reference', '!=', '')
-            ->where('created_at', '<=', now()->subMinutes($minAge));
+            ->where('provider_reference', '!=', '');
 
         if ($reference !== '') {
+            // Exact-reference reconciliation may inspect legacy records whose
+            // created_at was stored using the former platform-local timezone.
             $query->where('internal_reference', $reference);
+        } else {
+            $query->where(
+                'created_at',
+                '<=',
+                now()->subMinutes($minAge)
+            );
         }
 
         $payments = $query

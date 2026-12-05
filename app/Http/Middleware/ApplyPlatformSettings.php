@@ -13,13 +13,6 @@ class ApplyPlatformSettings
     {
         $settings = PlatformSettings::all();
 
-        $timezone = $settings['timezone'] ?? 'Africa/Dar_es_Salaam';
-
-        // Apply the platform timezone to Laravel and PHP date functions.
-        config(['app.timezone' => $timezone]);
-
-        date_default_timezone_set($timezone);
-
         // Make the settings available to the next middleware.
         $request->attributes->set('platform_settings', $settings);
 
