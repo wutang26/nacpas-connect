@@ -278,6 +278,7 @@ export default function Index({
                                     <th>Redeemed At</th>
                                     <th>Site</th>
                                     <th>Package</th>
+                                    <th>Voucher Value (TZS)</th>
                                     <th>Agent</th>
                                     <th>Customer</th>
                                     <th>Phone</th>
@@ -293,6 +294,11 @@ export default function Index({
                                             <td>{date(redemption.redeemed_at)}</td>
                                             <td>{redemption.site?.name || '—'}</td>
                                             <td>{redemption.package?.name || '—'}</td>
+                                            <td>
+                                                {redemption.voucher?.retail_price != null
+                                                    ? money(redemption.voucher.retail_price)
+                                                    : '—'}
+                                            </td>
                                             <td>
                                                 {redemption.agent?.user?.name ||
                                                     'Direct Sale'}
@@ -310,7 +316,7 @@ export default function Index({
                                     ))
                                 ) : (
                                     <tr>
-                                        <td colSpan="8" className="v-print-empty">
+                                        <td colSpan="9" className="v-print-empty">
                                             No voucher redemptions found for this
                                             reporting period.
                                         </td>
@@ -560,6 +566,7 @@ export default function Index({
                                     <th>Redeemed At</th>
                                     <th>Site</th>
                                     <th>Package</th>
+                                    <th>Voucher Value (TZS)</th>
                                     <th>Agent</th>
                                     <th>Customer</th>
                                     <th>Phone</th>
@@ -581,6 +588,11 @@ export default function Index({
                                                 {redemption.package?.name || '—'}
                                             </td>
                                             <td>
+                                                {redemption.voucher?.retail_price != null
+                                                    ? money(redemption.voucher.retail_price)
+                                                    : '—'}
+                                            </td>
+                                            <td>
                                                 {redemption.agent?.user?.name ||
                                                     'Direct Sale'}
                                             </td>
@@ -597,7 +609,7 @@ export default function Index({
                                     ))
                                 ) : (
                                     <tr>
-                                        <td colSpan="7">
+                                        <td colSpan="8">
                                             <Empty>
                                                 No redemptions found for
                                                 the selected filters.

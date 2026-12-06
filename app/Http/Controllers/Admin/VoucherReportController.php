@@ -108,6 +108,7 @@ class VoucherReportController extends Controller
                 'agent.user:id,name',
                 'package:id,name',
                 'customer:id,name,phone',
+                'voucher:id,retail_price',
             ])
             ->whereIn('voucher_redemptions.site_id', $siteIds)
             ->whereBetween('voucher_redemptions.redeemed_at', [$from, $to])
