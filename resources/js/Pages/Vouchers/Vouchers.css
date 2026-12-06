@@ -1,72 +1,659 @@
-.v-page{padding:26px;max-width:1500px;margin:auto;color:#1f2937}
-.v-breadcrumb{display:flex;gap:9px;flex-wrap:wrap;color:#718096;font-size:13px;margin-bottom:22px}
-.v-breadcrumb a{color:#28734d;text-decoration:none}
-.v-breadcrumb-separator{margin-right:9px;color:#a0aec0}
-.v-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:24px}
-.v-heading h1{font-size:28px;color:#173d2b;margin:5px 0}
-.v-heading p{color:#718096;font-size:14px;line-height:1.6}
-.v-eyebrow{font-size:11px;font-weight:800;letter-spacing:1.3px;color:#218653}
-.v-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:22px 0}
-.v-stat{background:#fff;border:1px solid #e5ebe7;border-radius:12px;padding:17px;display:flex;gap:13px;align-items:center;min-height:88px}
-.v-stat-icon{width:42px;height:42px;display:grid;place-items:center;background:#e8f4ec;border-radius:10px;color:#17613a;font-size:20px}
-.v-stat span:not(.v-stat-icon){display:block;color:#718096;font-size:12px}
-.v-stat strong{display:block;font-size:22px;color:#173d2b;margin-top:3px}
-.v-stat small{display:block;color:#718096;font-size:11px;margin-top:3px}
-.v-panel{background:#fff;border:1px solid #e5ebe7;border-radius:13px;margin:18px 0;overflow:hidden}
-.v-panel-head{padding:18px 20px;border-bottom:1px solid #edf1ee;display:flex;justify-content:space-between;align-items:center;gap:12px}
-.v-panel-head h2{font-size:17px;color:#173d2b}
-.v-panel-head p{font-size:12px;color:#718096;margin-top:4px}
-.v-panel-body{padding:20px}
-.v-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid #e5ebe7;padding:16px;border-radius:12px;margin:18px 0}
-.v-field{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
-.v-field label{font-size:12px;font-weight:700;color:#4a5568}
-.v-field input,.v-field select,.v-field textarea,.v-input{width:100%;padding:11px 12px;border:1px solid #dce5df;border-radius:8px;background:#fff;color:#24352b;outline:none;min-height:42px}
-.v-field textarea{min-height:100px;resize:vertical}
-.v-field input:focus,.v-field select:focus,.v-field textarea:focus{border-color:#218653;box-shadow:0 0 0 3px #21865318}
-.v-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}
-.v-form-grid .full{grid-column:1/-1}
-.v-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;padding:11px 16px;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}
-.v-button-primary{background:#17613a;color:white}
-.v-button-primary:hover{background:#10492b}
-.v-button-light{background:#edf4ef;color:#245b3c}
-.v-button-danger{background:#fff0ef;color:#b42318}
-.v-button:disabled{opacity:.55;cursor:not-allowed}
-.v-alert{padding:13px 16px;border-radius:9px;margin:14px 0;font-size:13px}
-.v-alert.success{background:#e9f7ee;color:#17613a;border:1px solid #c6e9d1}
-.v-alert.error{background:#fff0ef;color:#a52820;border:1px solid #f4d0cc}
-.v-table-wrap{overflow-x:auto}
-.v-table{width:100%;border-collapse:collapse;min-width:760px}
-.v-table th,.v-table td{text-align:left;padding:13px 15px;border-bottom:1px solid #edf1ee;font-size:13px;vertical-align:middle}
-.v-table th{background:#f8faf8;color:#607067;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
-.v-table td strong{color:#173d2b}
-.v-table tr:last-child td{border-bottom:0}
-.v-status{display:inline-flex;border-radius:30px;padding:5px 9px;font-size:11px;font-weight:700;text-transform:capitalize;background:#edf1ee;color:#53645a}
-.v-status-active,.v-status-paid,.v-status-available,.v-status-redeemed{background:#e5f5eb;color:#17613a}
-.v-status-pending,.v-status-assigned{background:#fff5dd;color:#956600}
-.v-status-closed,.v-status-cancelled,.v-status-suspended,.v-status-void{background:#ffeded;color:#a52820}
-.v-pagination{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;padding:16px}
-.v-pagination a{padding:8px 11px;border:1px solid #dce5df;border-radius:7px;text-decoration:none;color:#315b43;font-size:12px}
-.v-pagination a.active{background:#17613a;color:white;border-color:#17613a}
-.v-pagination a.disabled{opacity:.4;pointer-events:none}
-.v-empty{text-align:center;padding:35px 15px;color:#87948b;font-size:13px}
-.v-actions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.v-code-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:9px}
-.v-code{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px;border:1px dashed #b8d2c1;border-radius:8px;background:#f7fbf8;font-family:monospace;font-weight:700;color:#174d30}
-.v-code button{font-family:Arial,sans-serif}
-.v-muted{color:#718096;font-size:12px}
-.v-card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
-.v-card{background:#fff;border:1px solid #e5ebe7;border-radius:12px;padding:18px}
-.v-card h3{font-size:16px;color:#173d2b;margin-bottom:8px}
-.v-card p{font-size:13px;color:#718096;margin:5px 0}
-.v-card strong{color:#17613a}
-.v-inline-form{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.v-inline-form input,.v-inline-form select{padding:9px;border:1px solid #dce5df;border-radius:7px;min-width:110px}
-.v-note{background:#f0f7f2;border-left:4px solid #218653;padding:13px 15px;color:#42604d;font-size:13px;border-radius:5px;margin:14px 0}
-@media(max-width:700px){.v-page{padding:16px}.v-heading{align-items:flex-start;flex-direction:column}.v-heading h1{font-size:23px}.v-form-grid{grid-template-columns:1fr}.v-form-grid .full{grid-column:auto}.v-panel-body{padding:14px}.v-toolbar{align-items:stretch}.v-toolbar>*{width:100%}.v-pagination{justify-content:center}}
 
-/* =========================================
-   SUPER ADMIN VOUCHER DASHBOARD
-========================================= */
+/* =========================================================
+   NACPASI CONNECT - VOUCHER MANAGEMENT
+   Main stylesheet
+   Theme: Professional Green
+========================================================= */
+
+/* =========================================================
+   1. GLOBAL PAGE
+========================================================= */
+
+.v-page {
+    width: 100%;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 26px;
+    color: #1f2937;
+    box-sizing: border-box;
+}
+
+.v-page *,
+.v-page *::before,
+.v-page *::after {
+    box-sizing: border-box;
+}
+
+.v-page button,
+.v-page input,
+.v-page select,
+.v-page textarea {
+    font: inherit;
+}
+
+/* =========================================================
+   2. BREADCRUMB
+========================================================= */
+
+.v-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 22px;
+    color: #718096;
+    font-size: 13px;
+}
+
+.v-breadcrumb a {
+    color: #28734d;
+    text-decoration: none;
+    transition: color .2s ease;
+}
+
+.v-breadcrumb a:hover {
+    color: #123d2b;
+    text-decoration: underline;
+}
+
+.v-breadcrumb-separator {
+    margin-right: 9px;
+    color: #a0aec0;
+}
+
+/* =========================================================
+   3. PAGE HEADING
+========================================================= */
+
+.v-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 24px;
+}
+
+.v-heading h1 {
+    margin: 5px 0;
+    color: #173d2b;
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.v-heading p {
+    color: #718096;
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.v-eyebrow {
+    color: #218653;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.3px;
+    text-transform: uppercase;
+}
+
+/* =========================================================
+   4. SECTION HEADINGS
+========================================================= */
+
+.v-section-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 25px 0 14px;
+}
+
+.v-section-heading h2 {
+    margin: 0;
+    color: #173d2b;
+    font-size: 19px;
+    font-weight: 800;
+}
+
+.v-section-heading p {
+    margin: 0;
+    color: #718096;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+/* =========================================================
+   5. STATISTICS CARDS
+========================================================= */
+
+.v-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin: 22px 0;
+}
+
+.v-stat {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+    min-height: 88px;
+    padding: 17px;
+    background: #fff;
+    border: 1px solid #e5ebe7;
+    border-radius: 12px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.v-stat:hover {
+    border-color: #b8d7c2;
+    box-shadow: 0 5px 16px rgba(23, 61, 43, .05);
+}
+
+.v-stat-icon {
+    display: grid;
+    flex: 0 0 42px;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    background: #e8f4ec;
+    border-radius: 10px;
+    color: #17613a;
+    font-size: 20px;
+}
+
+.v-stat > div:last-child {
+    min-width: 0;
+}
+
+.v-stat span:not(.v-stat-icon) {
+    display: block;
+    color: #718096;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.v-stat strong {
+    display: block;
+    margin-top: 3px;
+    color: #173d2b;
+    font-size: 22px;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.v-stat small {
+    display: block;
+    margin-top: 3px;
+    color: #718096;
+    font-size: 11px;
+}
+
+/* =========================================================
+   6. PANELS
+========================================================= */
+
+.v-panel {
+    margin: 18px 0;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #e5ebe7;
+    border-radius: 13px;
+}
+
+.v-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px;
+    border-bottom: 1px solid #edf1ee;
+}
+
+.v-panel-head h2 {
+    margin: 0;
+    color: #173d2b;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.v-panel-head p {
+    margin-top: 4px;
+    color: #718096;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.v-panel-body {
+    padding: 20px;
+}
+
+/* =========================================================
+   7. FILTERS AND FORMS
+========================================================= */
+
+.v-toolbar {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 18px 0;
+    padding: 16px;
+    background: #fff;
+    border: 1px solid #e5ebe7;
+    border-radius: 12px;
+}
+
+.v-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 17px;
+    padding: 18px 20px;
+}
+
+.v-form-grid .full {
+    grid-column: 1 / -1;
+}
+
+.v-field {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+.v-field label {
+    color: #4a5568;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.v-field input,
+.v-field select,
+.v-field textarea,
+.v-input {
+    width: 100%;
+    min-height: 43px;
+    padding: 10px 12px;
+    color: #24352b;
+    background: #fff;
+    border: 1px solid #dce5df;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.v-field input:hover,
+.v-field select:hover,
+.v-field textarea:hover {
+    border-color: #a9c9b3;
+}
+
+.v-field input:focus,
+.v-field select:focus,
+.v-field textarea:focus,
+.v-input:focus {
+    border-color: #218653;
+    box-shadow: 0 0 0 3px rgba(33, 134, 83, .10);
+}
+
+.v-field input::placeholder,
+.v-field textarea::placeholder {
+    color: #a0ada4;
+}
+
+.v-field textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+/* =========================================================
+   8. BUTTONS AND ACTIONS
+========================================================= */
+
+.v-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    padding: 0 20px 18px;
+}
+
+.v-button,
+.v-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+.v-button-primary,
+.v-btn-primary {
+    color: #fff;
+    background: #17613a;
+    border-color: #17613a;
+}
+
+.v-button-primary:hover,
+.v-btn-primary:hover {
+    color: #fff;
+    background: #10492b;
+    border-color: #10492b;
+}
+
+.v-button-light,
+.v-btn-secondary {
+    color: #245b3c;
+    background: #edf4ef;
+    border-color: #dcebe0;
+}
+
+.v-button-light:hover,
+.v-btn-secondary:hover {
+    background: #e1eee5;
+    border-color: #c4ddcb;
+}
+
+.v-button-danger {
+    color: #b42318;
+    background: #fff0ef;
+    border-color: #f4d0cc;
+}
+
+.v-button-danger:hover {
+    background: #ffe2df;
+}
+
+.v-button:disabled,
+.v-btn:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.v-inline-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.v-inline-form input,
+.v-inline-form select {
+    min-width: 110px;
+    padding: 9px;
+    border: 1px solid #dce5df;
+    border-radius: 7px;
+}
+
+/* =========================================================
+   9. REVENUE AND INFORMATION CARDS
+========================================================= */
+
+.v-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    margin: 18px 0;
+}
+
+.v-card {
+    min-width: 0;
+    padding: 19px;
+    background: #fff;
+    border: 1px solid #e5ebe7;
+    border-radius: 12px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.v-card:hover {
+    border-color: #c5ddcc;
+    box-shadow: 0 5px 16px rgba(23, 61, 43, .04);
+}
+
+.v-card h3 {
+    margin: 8px 0;
+    color: #173d2b;
+    font-size: 21px;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.v-card p {
+    margin: 5px 0;
+    color: #718096;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.v-card strong {
+    color: #17613a;
+}
+
+/* =========================================================
+   10. TABLES
+========================================================= */
+
+.v-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.v-table {
+    width: 100%;
+    min-width: 760px;
+    border-collapse: collapse;
+}
+
+.v-table th,
+.v-table td {
+    padding: 13px 15px;
+    border-bottom: 1px solid #edf1ee;
+    text-align: left;
+    vertical-align: middle;
+    font-size: 13px;
+}
+
+.v-table th {
+    color: #607067;
+    background: #f8faf8;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .4px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.v-table td {
+    color: #44544a;
+}
+
+.v-table td strong {
+    color: #173d2b;
+}
+
+.v-table tbody tr {
+    transition: background .15s ease;
+}
+
+.v-table tbody tr:hover {
+    background: #f8fbf9;
+}
+
+.v-table tr:last-child td {
+    border-bottom: 0;
+}
+
+/* =========================================================
+   11. STATUS BADGES
+========================================================= */
+
+.v-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 9px;
+    color: #53645a;
+    background: #edf1ee;
+    border-radius: 30px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: capitalize;
+    white-space: nowrap;
+}
+
+.v-status-active,
+.v-status-paid,
+.v-status-available,
+.v-status-redeemed {
+    color: #17613a;
+    background: #e5f5eb;
+}
+
+.v-status-pending,
+.v-status-assigned {
+    color: #956600;
+    background: #fff5dd;
+}
+
+.v-status-closed,
+.v-status-cancelled,
+.v-status-suspended,
+.v-status-void {
+    color: #a52820;
+    background: #ffeded;
+}
+
+/* =========================================================
+   12. PAGINATION
+========================================================= */
+
+.v-pagination {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 16px;
+}
+
+.v-pagination a {
+    padding: 8px 11px;
+    color: #315b43;
+    border: 1px solid #dce5df;
+    border-radius: 7px;
+    font-size: 12px;
+    text-decoration: none;
+    transition: background .2s ease, color .2s ease;
+}
+
+.v-pagination a:hover {
+    background: #edf4ef;
+}
+
+.v-pagination a.active {
+    color: #fff;
+    background: #17613a;
+    border-color: #17613a;
+}
+
+.v-pagination a.disabled {
+    opacity: .4;
+    pointer-events: none;
+}
+
+/* =========================================================
+   13. EMPTY STATES
+========================================================= */
+
+.v-empty {
+    padding: 35px 15px;
+    color: #87948b;
+    font-size: 13px;
+    text-align: center;
+}
+
+/* =========================================================
+   14. ALERTS AND NOTES
+========================================================= */
+
+.v-alert {
+    margin: 14px 0;
+    padding: 13px 16px;
+    border-radius: 9px;
+    font-size: 13px;
+}
+
+.v-alert.success {
+    color: #17613a;
+    background: #e9f7ee;
+    border: 1px solid #c6e9d1;
+}
+
+.v-alert.error {
+    color: #a52820;
+    background: #fff0ef;
+    border: 1px solid #f4d0cc;
+}
+
+.v-note {
+    margin: 14px 0;
+    padding: 13px 15px;
+    color: #42604d;
+    background: #f0f7f2;
+    border-left: 4px solid #218653;
+    border-radius: 5px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.v-muted {
+    color: #718096;
+    font-size: 12px;
+}
+
+/* =========================================================
+   15. VOUCHER CODE LIST
+========================================================= */
+
+.v-code-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 9px;
+}
+
+.v-code {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 11px;
+    color: #174d30;
+    background: #f7fbf8;
+    border: 1px dashed #b8d2c1;
+    border-radius: 8px;
+    font-family: monospace;
+    font-weight: 700;
+}
+
+.v-code button {
+    font-family: Arial, sans-serif;
+}
+
+/* =========================================================
+   16. SUPER ADMIN VOUCHER DASHBOARD
+========================================================= */
 
 .vd-dashboard {
     max-width: 1600px;
@@ -81,10 +668,10 @@
 }
 
 .vd-heading h1 {
+    margin: 7px 0;
     color: #173d2b;
     font-size: 29px;
     font-weight: 800;
-    margin: 7px 0;
 }
 
 .vd-heading p {
@@ -94,11 +681,11 @@
 }
 
 .vd-heading-icon {
+    display: grid;
+    flex: 0 0 65px;
+    place-items: center;
     width: 65px;
     height: 65px;
-    flex: 0 0 65px;
-    display: grid;
-    place-items: center;
     background: #e8f4ec;
     border-radius: 17px;
     font-size: 30px;
@@ -108,12 +695,12 @@
     display: flex;
     align-items: flex-start;
     gap: 13px;
+    margin: 20px 0 27px;
     padding: 16px 18px;
+    background: #f2faf4;
     border: 1px solid #cfe6d5;
     border-left: 4px solid #218653;
     border-radius: 10px;
-    background: #f2faf4;
-    margin: 20px 0 27px;
 }
 
 .vd-notice > span {
@@ -127,9 +714,9 @@
 }
 
 .vd-notice p {
+    margin-top: 5px;
     color: #607067;
     font-size: 12px;
-    margin-top: 5px;
     line-height: 1.6;
 }
 
@@ -146,15 +733,15 @@
 }
 
 .vd-section-heading h2 {
-    font-size: 18px;
     color: #173d2b;
+    font-size: 18px;
     font-weight: 800;
 }
 
 .vd-section-heading p {
-    font-size: 12px;
-    color: #718096;
     margin-top: 5px;
+    color: #718096;
+    font-size: 12px;
     line-height: 1.6;
 }
 
@@ -180,8 +767,8 @@
 
 .vd-revenue-row {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     gap: 12px;
     padding: 12px 0;
     border-bottom: 1px solid #edf1ee;
@@ -215,33 +802,33 @@
     gap: 13px;
     min-width: 0;
     padding: 17px;
+    background: #fff;
     border: 1px solid #e5ebe7;
     border-radius: 11px;
-    background: #fff;
     text-decoration: none;
-    transition: border-color .2s, transform .2s, box-shadow .2s;
+    transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
 }
 
 .vd-quick-card:hover {
     border-color: #8bb99b;
     transform: translateY(-2px);
-    box-shadow: 0 7px 20px #173d2b0d;
+    box-shadow: 0 7px 20px rgba(23, 61, 43, .05);
 }
 
 .vd-quick-card > span:first-child {
     display: grid;
+    flex: 0 0 43px;
     place-items: center;
     width: 43px;
     height: 43px;
-    flex: 0 0 43px;
-    border-radius: 10px;
     background: #e8f4ec;
+    border-radius: 10px;
     font-size: 21px;
 }
 
 .vd-quick-card > div {
-    min-width: 0;
     flex: 1;
+    min-width: 0;
 }
 
 .vd-quick-card strong {
@@ -251,10 +838,10 @@
 }
 
 .vd-quick-card p {
+    margin-top: 5px;
     color: #718096;
     font-size: 11px;
     line-height: 1.5;
-    margin-top: 5px;
 }
 
 .vd-quick-arrow {
@@ -262,7 +849,91 @@
     font-size: 20px;
 }
 
+/* =========================================================
+   17. RESPONSIVE - TABLET
+========================================================= */
+
+@media (max-width: 900px) {
+    .v-page {
+        padding: 20px;
+    }
+
+    .v-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .v-card-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* =========================================================
+   18. RESPONSIVE - MOBILE
+========================================================= */
+
 @media (max-width: 700px) {
+    .v-page {
+        padding: 16px;
+    }
+
+    .v-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .v-heading h1 {
+        font-size: 23px;
+    }
+
+    .v-form-grid {
+        grid-template-columns: 1fr;
+        gap: 13px;
+        padding: 15px;
+    }
+
+    .v-form-grid .full {
+        grid-column: auto;
+    }
+
+    .v-actions {
+        padding: 0 15px 15px;
+    }
+
+    .v-actions .v-button,
+    .v-actions .v-btn {
+        flex: 1;
+    }
+
+    .v-panel-body {
+        padding: 14px;
+    }
+
+    .v-panel-head {
+        align-items: flex-start;
+        padding: 15px;
+    }
+
+    .v-panel-head h2 {
+        font-size: 16px;
+    }
+
+    .v-toolbar {
+        align-items: stretch;
+    }
+
+    .v-toolbar > * {
+        width: 100%;
+    }
+
+    .v-pagination {
+        justify-content: center;
+    }
+
+    .v-card-grid {
+        grid-template-columns: 1fr;
+    }
+
     .vd-heading {
         align-items: flex-start;
     }
@@ -272,9 +943,9 @@
     }
 
     .vd-heading-icon {
+        flex-basis: 48px;
         width: 48px;
         height: 48px;
-        flex-basis: 48px;
         font-size: 23px;
     }
 
@@ -289,14 +960,14 @@
     }
 
     .vd-dashboard .v-stat {
-        padding: 12px;
         gap: 9px;
+        padding: 12px;
     }
 
     .vd-dashboard .v-stat-icon {
+        flex-basis: 34px;
         width: 34px;
         height: 34px;
-        flex: 0 0 34px;
         font-size: 16px;
     }
 
@@ -313,8 +984,35 @@
     }
 }
 
+/* =========================================================
+   19. EXTRA SMALL MOBILE
+========================================================= */
+
 @media (max-width: 380px) {
+    .v-page {
+        padding: 12px;
+    }
+
+    .v-stats,
     .vd-dashboard .v-stats {
         grid-template-columns: 1fr;
+    }
+
+    .v-panel-head {
+        flex-direction: column;
+    }
+
+    .v-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .v-actions .v-button,
+    .v-actions .v-btn {
+        width: 100%;
+    }
+
+    .vd-heading h1 {
+        font-size: 21px;
     }
 }

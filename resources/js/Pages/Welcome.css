@@ -1473,14 +1473,14 @@ html {
     }
 
     .subscription-plans-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-}
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+    }
 
-.subscription-plan:last-child:nth-child(odd) {
-    grid-column: auto;
-    width: 100%;
-}
+    .subscription-plan:last-child:nth-child(odd) {
+        grid-column: auto;
+        width: 100%;
+    }
 }
 
 @media (max-width: 760px) {
