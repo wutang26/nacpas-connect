@@ -89,22 +89,37 @@ class VoucherReportController extends Controller
         $siteIds = $manageableSites->select('id');
 
         // Voucher redemptions within the selected period.
-        $redemptions = VoucherRedemption::query()
+        // $redemptions = VoucherRedemption::query()
+        //     ->with([
+        //         'site:id,name',
+        //         'agent.user:id,name',
+        //         'package:id,name',
+        //         'customer:id,name,phone',
+        //     ])
+        //     ->whereIn('site_id', $siteIds)
+        //     ->whereBetween('redeemed_at', [$from, $to])
+        //     ->latest('redeemed_at')
+        //     ->paginate(20)
+        //     ->withQueryString();
+
+        $redemptionQuery = VoucherRedemption::query()
             ->with([
                 'site:id,name',
                 'agent.user:id,name',
                 'package:id,name',
                 'customer:id,name,phone',
             ])
-            ->whereIn('site_id', $siteIds)
-            ->whereBetween('redeemed_at', [$from, $to])
-            ->latest('redeemed_at')
-            ->paginate(20)
-            ->withQueryString();
+            ->whereIn('voucher_redemptions.site_id', $siteIds)
+            ->whereBetween('voucher_redemptions.redeemed_at', [$from, $to])
+            ->latest('voucher_redemptions.redeemed_at');
 
-        // Current voucher inventory for the selected sites.
-        $vouchers = Voucher::query()
-            ->whereIn('site_id', $siteIds);
+        $redemptions = $request->boolean('print')
+            ? $redemptionQuery->get()
+            : $redemptionQuery->paginate(20)->withQueryString();
+
+                // Current voucher inventory for the selected sites.
+                $vouchers = Voucher::query()
+                    ->whereIn('site_id', $siteIds);
 
         // Agent purchases paid during the selected period.
         $purchases = VoucherAgentPurchase::query()

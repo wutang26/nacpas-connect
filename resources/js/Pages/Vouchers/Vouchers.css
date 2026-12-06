@@ -850,7 +850,91 @@
 }
 
 /* =========================================================
-   17. RESPONSIVE - TABLET
+   17. QUICK PERIOD BUTTONS
+========================================================= */
+
+.v-period-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 4px 0 22px;
+}
+
+.v-toolbar-label {
+    color: #52645a;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+}
+
+.v-period-buttons {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.v-period-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 43px;
+    padding: 0 17px;
+    border: 1px solid #dce9df;
+    border-radius: 10px;
+    background: #f7faf8;
+    color: #315641;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    transition:
+        background .2s ease,
+        border-color .2s ease,
+        color .2s ease,
+        transform .2s ease,
+        box-shadow .2s ease;
+}
+
+.v-period-btn span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
+    background: #e5f1e8;
+    color: #218653;
+    font-size: 15px;
+    line-height: 1;
+}
+
+.v-period-btn:hover:not(:disabled) {
+    background: #eaf5ed;
+    border-color: #218653;
+    color: #14532d;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(18, 61, 43, .08);
+}
+
+.v-period-btn:focus-visible {
+    outline: 3px solid rgba(33, 134, 83, .2);
+    outline-offset: 2px;
+}
+
+.v-period-btn:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.v-period-btn:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+/* =========================================================
+   18. RESPONSIVE - TABLET
 ========================================================= */
 
 @media (max-width: 900px) {
@@ -868,7 +952,7 @@
 }
 
 /* =========================================================
-   18. RESPONSIVE - MOBILE
+   19. RESPONSIVE - MOBILE
 ========================================================= */
 
 @media (max-width: 700px) {
@@ -985,7 +1069,44 @@
 }
 
 /* =========================================================
-   19. EXTRA SMALL MOBILE
+   20. QUICK PERIOD - MOBILE
+========================================================= */
+
+@media (max-width: 600px) {
+    .v-period-buttons {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+    }
+
+    .v-period-btn {
+        min-height: 42px;
+        padding: 0 7px;
+        gap: 5px;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    .v-period-btn span {
+        width: 19px;
+        height: 19px;
+        font-size: 13px;
+    }
+}
+
+@media (max-width: 360px) {
+    .v-period-buttons {
+        grid-template-columns: 1fr;
+    }
+
+    .v-period-btn {
+        justify-content: flex-start;
+        padding: 0 13px;
+    }
+}
+
+/* =========================================================
+   21. EXTRA SMALL MOBILE
 ========================================================= */
 
 @media (max-width: 380px) {
@@ -1014,5 +1135,263 @@
 
     .vd-heading h1 {
         font-size: 21px;
+    }
+}
+
+/* =========================================================
+   22. VOUCHER REPORT - PRINT DOCUMENT
+========================================================= */
+
+/* Hidden during normal screen viewing */
+.v-print-document {
+    display: none;
+}
+
+/* Dedicated print layout */
+@media print {
+
+    @page {
+        size: A4 landscape;
+        margin: 12mm;
+    }
+
+    html,
+    body {
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        color: #24352b !important;
+        font-family: Arial, Helvetica, sans-serif !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    body {
+        overflow: visible !important;
+    }
+
+    /* Hide the normal application UI */
+    body * {
+        visibility: hidden !important;
+    }
+
+    /* Reveal only the dedicated report */
+    .v-print-document,
+    .v-print-document * {
+        visibility: visible !important;
+    }
+
+    .v-print-document {
+        display: block !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: #fff !important;
+        color: #24352b !important;
+        font-size: 10px !important;
+        line-height: 1.45 !important;
+    }
+
+    .v-print-header {
+        display: grid !important;
+        grid-template-columns: 1fr 1.5fr !important;
+        align-items: start !important;
+        gap: 25px !important;
+        width: 100% !important;
+        padding: 0 0 18px !important;
+        margin: 0 0 20px !important;
+        border-bottom: 3px solid #17613a !important;
+    }
+
+    .v-print-brand {
+        display: block !important;
+        min-width: 0 !important;
+    }
+
+    .v-print-brand h1 {
+        margin: 0 0 7px !important;
+        color: #14532d !important;
+        font-size: 25px !important;
+        line-height: 1.2 !important;
+        font-weight: 800 !important;
+        letter-spacing: 1px !important;
+    }
+
+    .v-print-brand p {
+        margin: 0 !important;
+        color: #64756b !important;
+        font-size: 10px !important;
+        line-height: 1.5 !important;
+        font-weight: 700 !important;
+        letter-spacing: 2px !important;
+    }
+
+    .v-print-meta {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 14px 20px !important;
+        min-width: 0 !important;
+    }
+
+    .v-print-meta div {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 5px !important;
+        min-width: 0 !important;
+        padding: 9px 11px !important;
+        background: #f5f8f5 !important;
+        border: 1px solid #e1e9e3 !important;
+        border-radius: 6px !important;
+    }
+
+    .v-print-meta span {
+        display: block !important;
+        color: #718078 !important;
+        font-size: 8px !important;
+        line-height: 1.3 !important;
+        font-weight: 700 !important;
+        letter-spacing: .8px !important;
+    }
+
+    .v-print-meta strong {
+        display: block !important;
+        margin: 0 !important;
+        color: #173d2b !important;
+        font-size: 10px !important;
+        line-height: 1.5 !important;
+        font-weight: 700 !important;
+        overflow-wrap: anywhere !important;
+    }
+
+    .v-print-table-section {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .v-print-section-heading {
+        display: block !important;
+        margin: 0 0 12px !important;
+        padding: 0 !important;
+    }
+
+    .v-print-section-heading h2 {
+        margin: 0 0 4px !important;
+        color: #173d2b !important;
+        font-size: 15px !important;
+        line-height: 1.4 !important;
+        font-weight: 800 !important;
+    }
+
+    .v-print-section-heading p {
+        margin: 0 !important;
+        color: #718078 !important;
+        font-size: 9px !important;
+    }
+
+    .v-print-table {
+        display: table !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        border-collapse: collapse !important;
+        border-spacing: 0 !important;
+        table-layout: auto !important;
+        font-size: 9px !important;
+    }
+
+    .v-print-table thead {
+        display: table-header-group !important;
+    }
+
+    .v-print-table tbody {
+        display: table-row-group !important;
+    }
+
+    .v-print-table tr {
+        display: table-row !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+
+    .v-print-table th,
+    .v-print-table td {
+        display: table-cell !important;
+        padding: 10px 8px !important;
+        text-align: left !important;
+        vertical-align: middle !important;
+        border: 1px solid #dce5df !important;
+        font-size: 9px !important;
+        line-height: 1.4 !important;
+        overflow-wrap: anywhere !important;
+    }
+
+    .v-print-table th {
+        background: #17613a !important;
+        color: #fff !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+    }
+
+    .v-print-table td {
+        color: #34483b !important;
+        background: #fff !important;
+    }
+
+    .v-print-table tbody tr:nth-child(even) td {
+        background: #f5f8f5 !important;
+    }
+
+    .v-print-empty {
+        padding: 25px 12px !important;
+        color: #718078 !important;
+        text-align: center !important;
+        font-size: 10px !important;
+    }
+
+    .v-print-footer {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 15px !important;
+        margin-top: 22px !important;
+        padding-top: 10px !important;
+        border-top: 1px solid #dce5df !important;
+        color: #718078 !important;
+        font-size: 8px !important;
+    }
+
+    .v-print-footer span {
+        display: inline-block !important;
+    }
+
+    .v-print-footer span:first-child {
+        color: #14532d !important;
+        font-weight: 800 !important;
+        letter-spacing: 1px !important;
+    }
+
+    /* Avoid clipping report content when printing */
+    .v-print-document table,
+    .v-print-document tr,
+    .v-print-document td,
+    .v-print-document th {
+        max-width: none !important;
+    }
+
+    .v-print-document a {
+        color: inherit !important;
+        text-decoration: none !important;
     }
 }
