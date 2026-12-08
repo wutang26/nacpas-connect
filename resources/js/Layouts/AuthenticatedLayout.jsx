@@ -12,7 +12,9 @@ export default function AuthenticatedLayout({ children }) {
 
     const user = auth?.user;
 
-    const platformName = platformSettings.platform_name || 'NACPASI';
+    const platformName =
+        platformSettings.platform_name || 'NACPASI';
+
     const platformTagline =
         platformSettings.platform_tagline || 'Connect. Manage. Grow.';
 
@@ -37,25 +39,33 @@ export default function AuthenticatedLayout({ children }) {
 
     const isSuperAdmin = userRoles.includes('super_admin');
 
-    const can = (permission) => {
-        return isSuperAdmin || userPermissions.includes(permission);
-    };
+    const can = (permission) =>
+        isSuperAdmin || userPermissions.includes(permission);
 
-    const canViewRoles =
-        can('platform.roles.view') ||
-        can('platform.roles.manage');
+    const canAny = (...permissions) =>
+        isSuperAdmin || permissions.some((permission) =>
+            userPermissions.includes(permission)
+        );
 
-    const canViewPermissions =
-        can('platform.permissions.view') ||
-        can('platform.permissions.manage');
+    const canViewRoles = canAny(
+        'platform.roles.view',
+        'platform.roles.manage'
+    );
 
-    const canViewUsers =
-        can('platform.users.view') ||
-        can('platform.users.manage');
+    const canViewPermissions = canAny(
+        'platform.permissions.view',
+        'platform.permissions.manage'
+    );
 
-    const canViewSettings =
-        can('platform.settings.view') ||
-        can('platform.settings.manage');
+    const canViewUsers = canAny(
+        'platform.users.view',
+        'platform.users.manage'
+    );
+
+    const canViewSettings = canAny(
+        'platform.settings.view',
+        'platform.settings.manage'
+    );
 
     // =========================================
     // USER ROLE DISPLAY
@@ -65,7 +75,9 @@ export default function AuthenticatedLayout({ children }) {
         ? 'Super Administrator'
         : userRoles.includes('admin')
             ? 'Administrator'
-            : userRoles.includes('organization_manager')
+            : userRoles.some((role) =>
+                ['organization_manager', 'org_manager'].includes(role)
+            )
                 ? 'Organization Manager'
                 : userRoles.includes('site_manager')
                     ? 'Site Manager'
@@ -88,12 +100,41 @@ export default function AuthenticatedLayout({ children }) {
     const userInitials = (user?.name || 'Administrator')
         .trim()
         .split(/\s+/)
+        .filter(Boolean)
         .slice(0, 2)
         .map((part) => part.charAt(0).toUpperCase())
-        .join('');
+        .join('') || 'A';
 
     // =========================================
-    // USER DROPDOWN - OUTSIDE CLICK & ESCAPE
+    // URL NORMALIZATION
+    // =========================================
+
+    const currentPath = (() => {
+        const path = url.split('?')[0].split('#')[0];
+
+        return path.replace(/\/+$/, '') || '/';
+    })();
+
+    const isActive = (href) => {
+        if (!href || href === '#') {
+            return false;
+        }
+
+        const targetPath = href.split('?')[0].split('#')[0]
+            .replace(/\/+$/, '') || '/';
+
+        if (targetPath === '/dashboard') {
+            return currentPath === '/dashboard';
+        }
+
+        return (
+            currentPath === targetPath ||
+            currentPath.startsWith(`${targetPath}/`)
+        );
+    };
+
+    // =========================================
+    // ACCOUNT MENU OUTSIDE CLICK & ESCAPE
     // =========================================
 
     useEffect(() => {
@@ -109,6 +150,7 @@ export default function AuthenticatedLayout({ children }) {
         const handleEscape = (event) => {
             if (event.key === 'Escape') {
                 setUserMenuOpen(false);
+                setSidebarOpen(false);
             }
         };
 
@@ -141,14 +183,12 @@ export default function AuthenticatedLayout({ children }) {
             href: '/profile#password',
         },
         ...(canViewSettings
-            ? [
-                {
-                    label: 'Account Settings',
-                    description: 'Platform configuration',
-                    icon: '⚙️',
-                    href: '/settings',
-                },
-            ]
+            ? [{
+                label: 'Account Settings',
+                description: 'Platform configuration',
+                icon: '⚙️',
+                href: '/settings',
+            }]
             : []),
     ];
 
@@ -179,21 +219,27 @@ export default function AuthenticatedLayout({ children }) {
                         href: '/sites',
                     }]
                     : []),
-                {
-                    label: 'WiFi Packages',
-                    icon: '📶',
-                    href: '/packages',
-                },
-                {
-                    label: 'WiFi Access',
-                    icon: '📡',
-                    href: '/wifi-networks',
-                },
-                {
-                    label: 'QR Code Management',
-                    icon: '▦',
-                    href: '/qr-codes',
-                },
+                ...(can('platform.packages.view')
+                    ? [{
+                        label: 'WiFi Packages',
+                        icon: '📶',
+                        href: '/packages',
+                    }]
+                    : []),
+                ...(can('platform.wifi_access.view')
+                    ? [{
+                        label: 'WiFi Access',
+                        icon: '📡',
+                        href: '/wifi-networks',
+                    }]
+                    : []),
+                ...(can('platform.qr_codes.view')
+                    ? [{
+                        label: 'QR Code Management',
+                        icon: '▦',
+                        href: '/qr-codes',
+                    }]
+                    : []),
                 ...(can('platform.customers.view')
                     ? [{
                         label: 'Customers',
@@ -204,207 +250,189 @@ export default function AuthenticatedLayout({ children }) {
             ],
         },
 
-        // =====================================
         // HARDWARE MANAGEMENT
-        // =====================================
 
         ...(can('hardware.dashboard.view')
-            ? [
-                {
-                    title: 'HARDWARE MANAGEMENT',
-                    items: [
-                        {
-                            label: 'Hardware Dashboard',
-                            icon: '🖥️',
-                            href: '/hardware',
-                        },
-
-                        ...(can('hardware.products.view')
-                            ? [
-                                {
-                                    label: 'Products Catalogue',
-                                    icon: '📦',
-                                    href: '/hardware/products',
-                                },
-                            ]
-                            : []),
-
-                        ...(can('hardware.inventory.view')
-                            ? [
-                                {
-                                    label: 'Device Asset Tracking',
-                                    icon: '🔖',
-                                    href: '/hardware/assets',
-                                },
-                            ]
-                            : []),
-                    ],
-                },
-            ]
+            ? [{
+                title: 'HARDWARE MANAGEMENT',
+                items: [
+                    {
+                        label: 'Hardware Dashboard',
+                        icon: '🖥️',
+                        href: '/hardware',
+                    },
+                    ...(can('hardware.products.view')
+                        ? [{
+                            label: 'Products Catalogue',
+                            icon: '📦',
+                            href: '/hardware/products',
+                        }]
+                        : []),
+                    ...(can('hardware.inventory.view')
+                        ? [{
+                            label: 'Device Asset Tracking',
+                            icon: '🔖',
+                            href: '/hardware/assets',
+                        }]
+                        : []),
+                ],
+            }]
             : []),
 
-        // =====================================
         // NETWORK MANAGEMENT
-        // =====================================
 
-       ...(can('network.management.view')
-    ? [
-        {
-            title: 'NETWORK MANAGEMENT',
-            items: [
-                {
-                    label: 'Network Connections',
-                    icon: '🔌',
-                    href: '/network-connections',
-                },
-                {
-                    label: 'Captive Portal Sessions',
-                    icon: '📡',
-                    href: '/captive-portal-sessions',
-                },
-            ],
-        },
-    ]
-    : []),
-
-        // =====================================
-        // VOUCHER MANAGEMENT
-        // =====================================
-
-        ...(can('voucher.management.view') ||
-            can('voucher.management.manage') ||
-            can('voucher.agents.view') ||
-            can('voucher.agents.manage') ||
-            can('voucher.reports.view')
-            ? [
-                {
-                    title: 'VOUCHER MANAGEMENT',
-                    items: [
-                        ...(isSuperAdmin
-                            ? [{
-                                label: 'Voucher Dashboard',
-                                icon: '📊',
-                                href: '/vouchers/dashboard',
-                            }]
-                            : []),
-
-                        ...(can('voucher.management.view') ||
-                            can('voucher.management.manage')
-                            ? [{
-                                label: 'Voucher Batches',
-                                icon: '🎟️',
-                                href: '/vouchers/batches',
-                            }]
-                            : []),
-
-                        ...(can('voucher.agents.view') ||
-                            can('voucher.agents.manage')
-                            ? [
-                                {
-                                    label: 'Voucher Agents',
-                                    icon: '👥',
-                                    href: '/vouchers/agents',
-                                },
-                                {
-                                    label: 'Agent Purchases',
-                                    icon: '🧾',
-                                    href: '/vouchers/purchases',
-                                },
-                            ]
-                            : []),
-
-                        ...(can('voucher.reports.view')
-                            ? [{
-                                label: 'Voucher Reports',
-                                icon: '📊',
-                                href: '/vouchers/reports',
-                            }]
-                            : []),
-                    ],
-                },
-            ]
+        ...(can('network.management.view')
+            ? [{
+                title: 'NETWORK MANAGEMENT',
+                items: [
+                    {
+                        label: 'Network Connections',
+                        icon: '🔌',
+                        href: '/network-connections',
+                    },
+                    {
+                        label: 'Captive Portal Sessions',
+                        icon: '📡',
+                        href: '/captive-portal-sessions',
+                    },
+                    {
+                        label: 'MikroTik Routers',
+                        icon: '🌐',
+                        href: '/network-integrations/mikrotik',
+                    },
+                    {
+                        label: 'Other Router Brands',
+                        icon: '🖧',
+                        href: '#',
+                        disabled: true,
+                        comingSoon: true,
+                    },
+                ],
+            }]
             : []),
+
+        // VOUCHER MANAGEMENT
+
+        ...(canAny(
+            'voucher.management.view',
+            'voucher.management.manage',
+            'voucher.agents.view',
+            'voucher.agents.manage',
+            'voucher.reports.view'
+        )
+            ? [{
+                title: 'VOUCHER MANAGEMENT',
+                items: [
+                    ...(isSuperAdmin
+                        ? [{
+                            label: 'Voucher Dashboard',
+                            icon: '📊',
+                            href: '/vouchers/dashboard',
+                        }]
+                        : []),
+                    ...(canAny(
+                        'voucher.management.view',
+                        'voucher.management.manage'
+                    )
+                        ? [{
+                            label: 'Voucher Batches',
+                            icon: '🎟️',
+                            href: '/vouchers/batches',
+                        }]
+                        : []),
+                    ...(canAny(
+                        'voucher.agents.view',
+                        'voucher.agents.manage'
+                    )
+                        ? [
+                            {
+                                label: 'Voucher Agents',
+                                icon: '👥',
+                                href: '/vouchers/agents',
+                            },
+                            {
+                                label: 'Agent Purchases',
+                                icon: '🧾',
+                                href: '/vouchers/purchases',
+                            },
+                        ]
+                        : []),
+                    ...(can('voucher.reports.view')
+                        ? [{
+                            label: 'Voucher Reports',
+                            icon: '📊',
+                            href: '/vouchers/reports',
+                        }]
+                        : []),
+                ],
+            }]
+            : []),
+
+        // AGENT PORTAL
 
         ...(!isSuperAdmin && can('voucher.agent.dashboard')
-            ? [
-                {
-                    title: 'AGENT PORTAL',
-                    items: [
-                        {
-                            label: 'My Voucher Dashboard',
-                            icon: '🎫',
-                            href: '/voucher-agent',
-                        },
-                    ],
-                },
-            ]
+            ? [{
+                title: 'AGENT PORTAL',
+                items: [
+                    {
+                        label: 'My Voucher Dashboard',
+                        icon: '🎫',
+                        href: '/voucher-agent',
+                    },
+                ],
+            }]
             : []),
 
-        // =====================================
         // SAAS MANAGEMENT
-        // =====================================
 
-        ...(can('platform.saas_plans.view') ||
-            can('platform.subscriptions.view') ||
-            can('platform.payments.view')
-            ? [
-                {
-                    title: 'SAAS MANAGEMENT',
-                    items: [
-                        ...(can('platform.saas_plans.view')
-                            ? [
-                                {
-                                    label: 'SaaS Plans',
-                                    icon: '📦',
-                                    href: '/saas-plans',
-                                },
-                            ]
-                            : []),
-
-                        ...(can('platform.subscriptions.view')
-                            ? [
-                                {
-                                    label: 'Subscriptions',
-                                    icon: '🔄',
-                                    href: '/subscriptions',
-                                },
-                            ]
-                            : []),
-
-                        ...(can('platform.payments.view')
-                            ? [
-                                {
-                                    label: 'SaaS Payments',
-                                    icon: '💳',
-                                    href: '/saas-payments',
-                                },
-                            ]
-                            : []),
-                    ],
-                },
-            ]
+        ...(canAny(
+            'platform.saas_plans.view',
+            'platform.subscriptions.view',
+            'platform.payments.view'
+        )
+            ? [{
+                title: 'SAAS MANAGEMENT',
+                items: [
+                    ...(can('platform.saas_plans.view')
+                        ? [{
+                            label: 'SaaS Plans',
+                            icon: '📦',
+                            href: '/saas-plans',
+                        }]
+                        : []),
+                    ...(can('platform.subscriptions.view')
+                        ? [{
+                            label: 'Subscriptions',
+                            icon: '🔄',
+                            href: '/subscriptions',
+                        }]
+                        : []),
+                    ...(can('platform.payments.view')
+                        ? [{
+                            label: 'SaaS Payments',
+                            icon: '💳',
+                            href: '/saas-payments',
+                        }]
+                        : []),
+                ],
+            }]
             : []),
 
-            
-        // REPORTS & SETTINGS
-        // =====================================
+        // REPORTS & ANALYTICS
 
         ...(can('platform.reports.view')
-            ? [
-                {
-                    title: 'REPORTS & ANALYTICS',
-                    items: [
-                        {
-                            label: 'Reports Dashboard',
-                            icon: '📈',
-                            href: '/reports',
-                        },
-                    ],
-                },
-            ]
+            ? [{
+                title: 'REPORTS & ANALYTICS',
+                items: [
+                    {
+                        label: 'Reports Dashboard',
+                        icon: '📈',
+                        href: '/reports',
+                    },
+                ],
+            }]
             : []),
-
-            ];
+    ].filter((group) => group.items.length > 0);
 
     // =========================================
     // SETTINGS SUBMENU
@@ -412,35 +440,26 @@ export default function AuthenticatedLayout({ children }) {
 
     const settingsItems = [
         ...(canViewRoles
-            ? [
-                {
-                    label: 'Roles & Permissions',
-                    icon: '🛡️',
-                    href: '/roles',
-                },
-            ]
+            ? [{
+                label: 'Roles & Permissions',
+                icon: '🛡️',
+                href: '/roles',
+            }]
             : []),
-
         ...(canViewPermissions
-            ? [
-                {
-                    label: 'Permissions Management',
-                    icon: '🔐',
-                    href: '/permissions',
-                },
-            ]
+            ? [{
+                label: 'Permissions Management',
+                icon: '🔐',
+                href: '/permissions',
+            }]
             : []),
-
         ...(canViewUsers
-            ? [
-                {
-                    label: 'User Management',
-                    icon: '👥',
-                    href: '/users',
-                },
-            ]
+            ? [{
+                label: 'User Management',
+                icon: '👥',
+                href: '/users',
+            }]
             : []),
-
         ...(canViewSettings
             ? [
                 {
@@ -458,26 +477,31 @@ export default function AuthenticatedLayout({ children }) {
     ];
 
     // =========================================
-    // ACTIVE ROUTE DETECTION
+    // AUTOMATIC SETTINGS EXPANSION
     // =========================================
 
-    const isActive = (href) => {
-        const currentPath =
-            url.split('?')[0].replace(/\/+$/, '') || '/';
+    const settingsActive = settingsItems.some((item) =>
+        isActive(item.href)
+    );
 
-        if (href === '/dashboard') {
-            return currentPath === '/dashboard';
+    useEffect(() => {
+        if (settingsActive) {
+            setSettingsOpen(true);
         }
+    }, [settingsActive]);
 
-        return (
-            currentPath === href ||
-            currentPath.startsWith(`${href}/`)
-        );
+    // =========================================
+    // NAVIGATION HANDLERS
+    // =========================================
+
+    const closeMobileSidebar = () => {
+        setSidebarOpen(false);
     };
 
-    const settingsActive = settingsItems.some(
-        (item) => isActive(item.href)
-    );
+    const toggleSidebar = () => {
+        setSidebarCollapsed((previous) => !previous);
+        setSettingsOpen(false);
+    };
 
     // =========================================
     // RENDER
@@ -486,89 +510,72 @@ export default function AuthenticatedLayout({ children }) {
     return (
         <div className="nac-layout">
 
-            {/* MOBILE SIDEBAR OVERLAY */}
+            {/* MOBILE OVERLAY */}
 
             {sidebarOpen && (
-                <div
+                <button
+                    type="button"
                     className="sidebar-overlay"
-                    onClick={() => setSidebarOpen(false)}
+                    onClick={closeMobileSidebar}
+                    aria-label="Close navigation"
                 />
             )}
 
-            {/* =================================
-                SIDEBAR
-            ================================= */}
+            {/* SIDEBAR */}
 
             <aside
+                id="nac-sidebar"
                 className={`nac-sidebar ${
                     sidebarCollapsed ? 'collapsed' : ''
                 } ${sidebarOpen ? 'mobile-open' : ''}`}
+                aria-label="Main navigation"
             >
+
                 {/* BRAND */}
 
-                {/* NACPASI BRAND */}
-                    <div className="sidebar-brand">
+                <div className="sidebar-brand">
 
-                        <Link
-                            href="/dashboard"
-                            className="brand-logo-link"
-                            title="NACPASI Dashboard"
-                        >
-                            <img
-                                src={
-                                    sidebarCollapsed
-                                        ? "/images/nacpasi-bird-mark.png"
-                                        : "/images/logo.png"
-                                }
-                                alt="NACPASI - Connect. Manage. Grow."
-                                className={
-                                    sidebarCollapsed
-                                        ? "brand-logo brand-logo-icon"
-                                        : "brand-logo brand-logo-full"
-                                }
-                            />
-                        </Link>
-
-                        <button
-                            type="button"
-                            className="sidebar-close"
-                            onClick={() => setSidebarOpen(false)}
-                            aria-label="Close sidebar"
-                        >
-                            ×
-                        </button>
-
-                    </div>
-                {/* <div className="sidebar-brand">
-
-                    <div className="brand-logo">N</div>
-
-                    {!sidebarCollapsed && (
-                        <div className="brand-info">
-                            <h2>{platformName}</h2>
-                            <span>CONNECT</span>
-                        </div>
-                    )}
+                    <Link
+                        href="/dashboard"
+                        className="brand-logo-link"
+                        title="NACPASI Dashboard"
+                        onClick={closeMobileSidebar}
+                    >
+                        <img
+                            src={
+                                sidebarCollapsed
+                                    ? '/images/nacpasi-bird-mark.png'
+                                    : '/images/logo.png'
+                            }
+                            alt="NACPASI"
+                            className={
+                                sidebarCollapsed
+                                    ? 'brand-logo brand-logo-icon'
+                                    : 'brand-logo brand-logo-full'
+                            }
+                        />
+                    </Link>
 
                     <button
                         type="button"
                         className="sidebar-close"
-                        onClick={() => setSidebarOpen(false)}
+                        onClick={closeMobileSidebar}
                         aria-label="Close sidebar"
                     >
                         ×
                     </button>
-                </div> */}
+                </div>
 
-                {/* SIDEBAR NAVIGATION */}
+                {/* NAVIGATION */}
 
-                <div className="sidebar-menu">
+                <nav className="sidebar-menu">
 
                     {menuGroups.map((group) => (
                         <div
                             className="menu-group"
                             key={group.title}
                         >
+
                             {!sidebarCollapsed && (
                                 <div className="menu-group-title">
                                     {group.title}
@@ -578,11 +585,41 @@ export default function AuthenticatedLayout({ children }) {
                             {group.items.map((item) => {
                                 const active = isActive(item.href);
 
+                                if (item.disabled) {
+                                    return (
+                                        <div
+                                            key={item.label}
+                                            className="sidebar-link disabled"
+                                            title={
+                                                sidebarCollapsed
+                                                    ? `${item.label} - Coming Soon`
+                                                    : undefined
+                                            }
+                                            aria-disabled="true"
+                                        >
+                                            <span className="menu-icon">
+                                                {item.icon}
+                                            </span>
+
+                                            {!sidebarCollapsed && (
+                                                <>
+                                                    <span>{item.label}</span>
+                                                    {item.comingSoon && (
+                                                        <small className="coming-soon">
+                                                            Soon
+                                                        </small>
+                                                    )}
+                                                </>
+                                            )}
+                                        </div>
+                                    );
+                                }
+
                                 return (
                                     <Link
                                         key={item.label}
                                         href={item.href}
-                                        onClick={() => setSidebarOpen(false)}
+                                        onClick={closeMobileSidebar}
                                         className={`sidebar-link ${
                                             active ? 'active' : ''
                                         }`}
@@ -625,9 +662,12 @@ export default function AuthenticatedLayout({ children }) {
                                     settingsActive ? 'active' : ''
                                 }`}
                                 onClick={() => {
-                                    setSettingsOpen(
-                                        (previous) => !previous
-                                    );
+                                    if (sidebarCollapsed) {
+                                        setSidebarCollapsed(false);
+                                        setSettingsOpen(true);
+                                    } else {
+                                        setSettingsOpen((previous) => !previous);
+                                    }
                                 }}
                                 title={
                                     sidebarCollapsed
@@ -651,7 +691,6 @@ export default function AuthenticatedLayout({ children }) {
 
                             {settingsOpen && !sidebarCollapsed && (
                                 <div className="settings-submenu">
-
                                     {settingsItems.map((item) => {
                                         const active = isActive(item.href);
 
@@ -659,9 +698,7 @@ export default function AuthenticatedLayout({ children }) {
                                             <Link
                                                 key={item.href}
                                                 href={item.href}
-                                                onClick={() => {
-                                                    setSidebarOpen(false);
-                                                }}
+                                                onClick={closeMobileSidebar}
                                                 className={`settings-submenu-link ${
                                                     active ? 'active' : ''
                                                 }`}
@@ -676,34 +713,9 @@ export default function AuthenticatedLayout({ children }) {
                                     })}
                                 </div>
                             )}
-
-                            {sidebarCollapsed && settingsOpen && (
-                                <div className="settings-collapsed-links">
-
-                                    {settingsItems.map((item) => (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            title={item.label}
-                                            onClick={() => {
-                                                setSidebarOpen(false);
-                                            }}
-                                            className={`sidebar-link ${
-                                                isActive(item.href)
-                                                    ? 'active'
-                                                    : ''
-                                            }`}
-                                        >
-                                            <span className="menu-icon">
-                                                {item.icon}
-                                            </span>
-                                        </Link>
-                                    ))}
-                                </div>
-                            )}
                         </div>
                     )}
-                </div>
+                </nav>
 
                 {/* SIDEBAR BOTTOM */}
 
@@ -712,16 +724,14 @@ export default function AuthenticatedLayout({ children }) {
                     <div className="sidebar-user">
 
                         <div className="user-avatar">
-                            {userInitials || 'A'}
+                            {userInitials}
                         </div>
 
                         {!sidebarCollapsed && (
                             <div className="user-info">
-
                                 <strong>
                                     {user?.name || 'Administrator'}
                                 </strong>
-
                                 <span>{userRole}</span>
                             </div>
                         )}
@@ -731,7 +741,7 @@ export default function AuthenticatedLayout({ children }) {
                         <Link
                             href="/profile"
                             className="sidebar-profile"
-                            onClick={() => setSidebarOpen(false)}
+                            onClick={closeMobileSidebar}
                         >
                             My Account
                         </Link>
@@ -742,7 +752,7 @@ export default function AuthenticatedLayout({ children }) {
                         method="post"
                         as="button"
                         className="sidebar-logout"
-                        onClick={() => setSidebarOpen(false)}
+                        onClick={closeMobileSidebar}
                     >
                         <span>↪</span>
 
@@ -753,13 +763,11 @@ export default function AuthenticatedLayout({ children }) {
                 </div>
             </aside>
 
-            {/* =================================
-                MAIN CONTENT
-            ================================= */}
+            {/* MAIN CONTENT */}
 
             <div className="nac-main">
 
-                {/* TOP HEADER */}
+                {/* HEADER */}
 
                 <header className="nac-header">
 
@@ -770,6 +778,8 @@ export default function AuthenticatedLayout({ children }) {
                             className="mobile-menu-button"
                             onClick={() => setSidebarOpen(true)}
                             aria-label="Open sidebar"
+                            aria-controls="nac-sidebar"
+                            aria-expanded={sidebarOpen}
                         >
                             ☰
                         </button>
@@ -777,28 +787,23 @@ export default function AuthenticatedLayout({ children }) {
                         <button
                             type="button"
                             className="collapse-button"
-                            onClick={() =>
-                                setSidebarCollapsed(
-                                    (previous) => !previous
-                                )
-                            }
+                            onClick={toggleSidebar}
                             title="Toggle sidebar"
                             aria-label="Toggle sidebar"
+                            aria-pressed={sidebarCollapsed}
                         >
                             ☰
                         </button>
 
                         <div className="header-title">
-
                             <strong>Platform Administration</strong>
-
                             <span>
-                                Manage your {platformName} platform
+                                {platformTagline}
                             </span>
                         </div>
                     </div>
 
-                    {/* HEADER RIGHT / USER DROPDOWN */}
+                    {/* HEADER RIGHT */}
 
                     <div className="header-right">
 
@@ -811,6 +816,7 @@ export default function AuthenticatedLayout({ children }) {
                             className="header-account"
                             ref={userMenuRef}
                         >
+
                             {/* ACCOUNT TRIGGER */}
 
                             <button
@@ -819,24 +825,20 @@ export default function AuthenticatedLayout({ children }) {
                                     userMenuOpen ? 'active' : ''
                                 }`}
                                 onClick={() =>
-                                    setUserMenuOpen(
-                                        (previous) => !previous
-                                    )
+                                    setUserMenuOpen((previous) => !previous)
                                 }
                                 aria-expanded={userMenuOpen}
                                 aria-haspopup="menu"
                                 aria-label="Open user account menu"
                             >
                                 <div className="header-avatar">
-                                    {userInitials || 'A'}
+                                    {userInitials}
                                 </div>
 
                                 <div className="header-account-info">
-
                                     <strong>
                                         {user?.name || 'Administrator'}
                                     </strong>
-
                                     <span>{userRole}</span>
                                 </div>
 
@@ -856,12 +858,11 @@ export default function AuthenticatedLayout({ children }) {
                                     className="account-dropdown"
                                     role="menu"
                                 >
-                                    {/* USER DETAILS */}
 
                                     <div className="account-dropdown-header">
 
                                         <div className="account-dropdown-avatar">
-                                            {userInitials || 'A'}
+                                            {userInitials}
                                         </div>
 
                                         <div className="account-dropdown-identity">
@@ -886,8 +887,6 @@ export default function AuthenticatedLayout({ children }) {
                                         MY ACCOUNT
                                     </div>
 
-                                    {/* ACCOUNT LINKS */}
-
                                     <div className="account-dropdown-links">
 
                                         {accountMenuItems.map((item) => (
@@ -905,7 +904,6 @@ export default function AuthenticatedLayout({ children }) {
                                                 </span>
 
                                                 <span className="account-menu-text">
-
                                                     <strong>
                                                         {item.label}
                                                     </strong>
@@ -923,8 +921,6 @@ export default function AuthenticatedLayout({ children }) {
                                     </div>
 
                                     <div className="account-dropdown-divider" />
-
-                                    {/* LOGOUT */}
 
                                     <div className="account-dropdown-footer">
 
@@ -957,7 +953,6 @@ export default function AuthenticatedLayout({ children }) {
                 {/* FOOTER */}
 
                 <footer className="nac-footer">
-
                     <span>
                         © {new Date().getFullYear()} {platformName}
                     </span>
