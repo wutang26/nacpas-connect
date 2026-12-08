@@ -28,9 +28,15 @@ class HandleInertiaRequests extends Middleware
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $settings = PlatformSettings::all();
+        // Reuse settings already loaded by ApplyPlatformSettings.
+        // Only load them here if the earlier middleware did not run.
+        $settings = $request->attributes->get('platform_settings');
 
-        $request->attributes->set('platform_settings', $settings);
+        if (! is_array($settings)) {
+            $settings = PlatformSettings::all();
+
+            $request->attributes->set('platform_settings', $settings);
+        }
 
         return parent::handle($request, $next);
     }
