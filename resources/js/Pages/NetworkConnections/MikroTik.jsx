@@ -458,6 +458,36 @@ function SetupTab({ integration, token, canManageDevices }) {
                     <li><strong>Verify the heartbeat</strong><span>When the server receives a valid heartbeat, the integration and router device status can update.</span></li>
                 </ol>
 
+                {canManageDevices && integration?.id && (
+                    <div className="mt-setup-token">
+                        <strong>Router API token</strong>
+                        <p>
+                            Generate a replacement token if the router no longer has its
+                            current credential. The previous token will stop working.
+                        </p>
+                        <button
+                            type="button"
+                            className="mt-primary-button"
+                            onClick={() => {
+                                const confirmed = window.confirm(
+                                    'Regenerate this router token? The current token will stop working immediately.'
+                                );
+
+                                if (!confirmed) return;
+
+                                router.post(
+                                    `/network-connections/mikrotik/${integration.id}/token`,
+                                    {},
+                                    { preserveScroll: true }
+                                );
+                            }}
+                        >
+                            Regenerate router token
+                        </button>
+                    </div>
+                )}
+
+
                 {token && canManageDevices && (
                     <div className="mt-setup-token">
                         <strong>One-time token from the latest registration</strong>
@@ -546,8 +576,11 @@ export default function MikroTik({ integrations = [], availableSites = [], canMa
                     <section className="mt-token-panel">
                         <div>
                             <span className="mt-eyebrow">ONE-TIME ROUTER CREDENTIAL</span>
-                            <h2>Router registered successfully</h2>
-                            <p>Copy and store this token securely. It will not be shown again after you leave or refresh this page.</p>
+                            <h2>Router API token ready</h2>
+                            <p>
+                                Copy this token and configure it on the MikroTik router.
+                                It will not be shown again after you leave or refresh this page.
+                            </p>
                         </div>
                         <textarea
                             className="mt-token"

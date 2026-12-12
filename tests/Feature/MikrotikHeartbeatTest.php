@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class MikrotikHeartbeatTest extends TestCase
@@ -20,6 +21,7 @@ class MikrotikHeartbeatTest extends TestCase
     private function createRouter(): array
     {
         $user = User::factory()->create();
+        $user->forceFill(['email_verified_at' => now()])->save();
 
         $organization = Organization::create([
             'owner_user_id' => $user->id,
@@ -216,4 +218,105 @@ class MikrotikHeartbeatTest extends TestCase
             $fixture['device']->fresh()->status
         );
     }
+
+    public function test_regenerating_router_token_revokes_old_token_and_preserves_existing_records(): void
+    {
+        $fixture = $this->createRouter();
+
+        $permission = Permission::findOrCreate(
+            'network.devices.manage',
+            'web'
+        );
+
+        $fixture['user']->givePermissionTo($permission);
+
+        $credentialId = $fixture['credential']->id;
+        $integrationId = $fixture['integration']->id;
+        $deviceId = $fixture['device']->id;
+
+        $response = $this
+            ->actingAs($fixture['user'])
+            ->from('/network-connections')
+            ->post("/network-connections/mikrotik/{$integrationId}/token");
+
+        $response
+            ->assertRedirect('/network-connections')
+            ->assertSessionHas('mikrotik_router_token', function ($token) {
+                return is_string($token)
+                    && strlen($token) === 43
+                    && preg_match('/^[A-Za-z0-9_-]{43}$/', $token) === 1;
+            });
+
+        $newToken = session('mikrotik_router_token');
+
+        $this->assertNotSame($fixture['token'], $newToken);
+
+        $credential = NetworkCredential::findOrFail($credentialId);
+
+        $this->assertSame(
+            hash('sha256', $newToken),
+            $credential->token_hash
+        );
+
+        $this->assertSame(
+            hash('sha256', $newToken),
+            $credential->secret
+        );
+
+        $this->assertDatabaseCount('network_credentials', 1);
+        $this->assertDatabaseCount('network_integrations', 1);
+
+        $this->assertDatabaseHas('network_credentials', [
+            'id' => $credentialId,
+            'device_id' => $deviceId,
+            'provider' => 'mikrotik',
+            'credential_type' => 'router_api_token',
+            'status' => 'active',
+        ]);
+
+        $this->assertDatabaseHas('network_integrations', [
+            'id' => $integrationId,
+            'router_device_id' => $deviceId,
+            'provider' => 'mikrotik',
+        ]);
+
+        // The old token must no longer authenticate.
+        $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/heartbeat')
+            ->assertUnauthorized();
+
+        // The replacement token must authenticate successfully.
+        $this->withToken($newToken)
+            ->postJson('/api/mikrotik/heartbeat', [
+                'firmware_version' => '7.24.8',
+                'router_model' => 'hEX S',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('network_integrations', [
+            'id' => $integrationId,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_user_without_network_device_permission_cannot_regenerate_router_token(): void
+    {
+        $fixture = $this->createRouter();
+
+        $response = $this
+            ->actingAs($fixture['user'])
+            ->post("/network-connections/mikrotik/{$fixture['integration']->id}/token");
+
+        $response->assertForbidden();
+
+        $this->assertSame(
+            hash('sha256', $fixture['token']),
+            $fixture['credential']->fresh()->token_hash
+        );
+
+        $this->assertDatabaseCount('network_credentials', 1);
+        $this->assertDatabaseCount('network_integrations', 1);
+    }
+
 }

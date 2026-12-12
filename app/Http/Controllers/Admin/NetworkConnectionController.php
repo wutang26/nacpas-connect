@@ -615,6 +615,75 @@ public function registerMikrotik(Request $request): RedirectResponse
 }
 
     /**
+     * Regenerate the API token for an existing MikroTik router.
+     */
+    public function regenerateMikrotikToken(
+        Request $request,
+        NetworkIntegration $integration
+    ): RedirectResponse {
+        abort_unless(
+            $request->user()->can('network.devices.manage'),
+            403
+        );
+
+        $visibleSiteIds = $this->visibleSites($request)->select('id');
+
+        $integration = NetworkIntegration::query()
+            ->whereKey($integration->id)
+            ->whereIn('site_id', $visibleSiteIds)
+            ->where('provider', 'mikrotik')
+            ->whereNotNull('router_device_id')
+            ->whereIn('status', ['pending', 'active'])
+            ->firstOrFail();
+
+        $token = rtrim(
+            strtr(base64_encode(random_bytes(32)), '+/', '-_'),
+            '='
+        );
+
+        DB::transaction(function () use (
+            $integration,
+            $token,
+            $visibleSiteIds
+        ): void {
+            $lockedIntegration = NetworkIntegration::query()
+                ->whereKey($integration->id)
+                ->whereIn('site_id', $visibleSiteIds)
+                ->where('provider', 'mikrotik')
+                ->whereNotNull('router_device_id')
+                ->whereIn('status', ['pending', 'active'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $credential = NetworkCredential::query()
+                ->where('site_id', $lockedIntegration->site_id)
+                ->where('device_id', $lockedIntegration->router_device_id)
+                ->where('provider', 'mikrotik')
+                ->where('credential_type', 'router_api_token')
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $credential) {
+                throw ValidationException::withMessages([
+                    'token' => 'The existing MikroTik router credential was not found. No new credential was created.',
+                ]);
+            }
+
+            $tokenHash = hash('sha256', $token);
+
+            $credential->secret = $tokenHash;
+            $credential->token_hash = $tokenHash;
+            $credential->save();
+        });
+
+        return back()
+            ->with('success', 'MikroTik router token regenerated. Configure the new token on the router.')
+            ->with('mikrotik_router_token', $token);
+    }
+
+
+    /**
      * Save Omada controller configuration and Hotspot Operator credentials.
      */
     public function updateOmadaSettings(

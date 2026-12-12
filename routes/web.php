@@ -555,6 +555,15 @@ Route::middleware([
         ])
         ->name('mikrotik.register');
 
+        Route::post('/mikrotik/{integration}/token', 'regenerateMikrotikToken')
+            ->middleware([
+                'permission:network.devices.manage',
+                'throttle:3,1',
+            ])
+            ->whereNumber('integration')
+            ->name('mikrotik.token.regenerate');
+
+
         Route::post('/mikrotik/{integration}/sessions/{session}/disconnect', 'disconnectMikrotik')
             ->middleware([
                 'permission:network.devices.manage',
