@@ -60,29 +60,38 @@
     :local claimToken ($command->"claim_token")
     :local commandType ($command->"command_type")
     :local payload ($command->"payload")
-    :local mac ($payload->"client_mac")
-    :local ip ($payload->"client_ip")
-    :local sessionId ($payload->"wifi_session_id")
+    :local mac ""
+    :local ip ""
+    :local sessionId ""
 
     :local outcome "failed"
     :local message "Command type is unsupported or command validation failed."
     :local proof {}
 
+    # A malformed claim cannot be acknowledged safely.
     :if (([:len $commandUuid] = 0) || ([:len $claimToken] != 64)) do={
         :error "NACPASI: Invalid command claim; refusing execution."
     }
 
-    :if (([:len $mac] != 17) || ([:len $ip] = 0)) do={
-        :error "NACPASI: Command is missing client MAC/IP identity."
-    }
-
-    # Initial portal verification happens before a WiFi session exists.
-    :if (($commandType != "verify_portal_client") && ([:len $sessionId] = 0)) do={
-        :error "NACPASI: Command is missing WiFi session identity."
-    }
-
-    # Execute command. Any RouterOS execution error becomes a failed ACK.
+    # Execute command. Payload validation errors become failed ACKs.
     :onerror executionError in={
+
+        :if ([:typeof $payload] = "nil") do={
+            :error "Command payload is missing."
+        }
+
+        :set mac ($payload->"client_mac")
+        :set ip ($payload->"client_ip")
+        :set sessionId ($payload->"wifi_session_id")
+
+        :if (([:len $mac] != 17) || ([:len $ip] = 0)) do={
+            :error "Command is missing client MAC/IP identity."
+        }
+
+        # Initial portal verification happens before a WiFi session exists.
+        :if (($commandType != "verify_portal_client") && ([:len $sessionId] = 0)) do={
+            :error "Command is missing WiFi session identity."
+        }
 
         :if ($commandType = "verify_portal_client") do={
             :local hosts [/ip hotspot host find where mac-address=$mac and address=$ip]
