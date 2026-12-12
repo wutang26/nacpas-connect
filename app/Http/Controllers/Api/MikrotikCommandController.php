@@ -22,7 +22,8 @@ class MikrotikCommandController extends Controller
         $integration = $request->attributes->get('mikrotik_integration');
 
         $result = DB::transaction(function () use ($integration) {
-            // An expired claim is uncertain: never silently resend it.
+            // Identity verification is read-only and safe to retry.
+            // All other expired commands remain unknown until reconciled.
             NetworkCommand::query()
                 ->where('network_integration_id', $integration->id)
                 ->where('status', 'processing')
@@ -31,6 +32,50 @@ class MikrotikCommandController extends Controller
                 ->lockForUpdate()
                 ->get()
                 ->each(function (NetworkCommand $command) {
+                    if ($command->command_type === 'verify_portal_client') {
+                        $contextId = $command->payload['context_id'] ?? null;
+
+                        if ($command->attempts < 3) {
+                            $command->update([
+                                'status' => 'pending',
+                                'claim_token' => null,
+                                'claimed_at' => null,
+                                'claim_expires_at' => null,
+                                'error_message' => 'Identity verification claim expired; retry scheduled.',
+                                'response' => [
+                                    'outcome' => 'pending',
+                                    'reason' => 'claim_lease_expired_retry',
+                                ],
+                            ]);
+
+                            return;
+                        }
+
+                        $message = 'Router identity verification could not be confirmed after 3 attempts. Reconnect to WiFi and try again.';
+
+                        $command->update([
+                            'status' => 'failed',
+                            'claim_token' => null,
+                            'error_message' => $message,
+                            'response' => [
+                                'outcome' => 'failed',
+                                'reason' => 'verification_attempts_exhausted',
+                            ],
+                        ]);
+
+                        if ($contextId) {
+                            \App\Models\WifiPortalContext::query()
+                                ->whereKey($contextId)
+                                ->whereNull('identity_verified_at')
+                                ->update([
+                                    'last_error' => $message,
+                                    'updated_at' => now(),
+                                ]);
+                        }
+
+                        return;
+                    }
+
                     $command->update([
                         'status' => 'unknown',
                         'error_message' => 'Router command claim lease expired before acknowledgement.',
@@ -206,6 +251,58 @@ class MikrotikCommandController extends Controller
                 $command->claim_expires_at &&
                 $command->claim_expires_at->lessThanOrEqualTo(now())
             ) {
+                if ($command->command_type === 'verify_portal_client') {
+                    $contextId = $command->payload['context_id'] ?? null;
+
+                    if ($command->attempts < 3) {
+                        $command->update([
+                            'status' => 'pending',
+                            'claim_token' => null,
+                            'claimed_at' => null,
+                            'claim_expires_at' => null,
+                            'error_message' => 'Late identity acknowledgement; retry scheduled.',
+                            'response' => [
+                                'outcome' => 'pending',
+                                'reason' => 'late_acknowledgement_retry',
+                            ],
+                        ]);
+
+                        return ['http_status' => 409, 'body' => [
+                            'success' => false,
+                            'status' => 'pending',
+                            'message' => 'Identity verification will be retried.',
+                        ]];
+                    }
+
+                    $message = 'Router identity verification could not be confirmed after 3 attempts. Reconnect to WiFi and try again.';
+
+                    $command->update([
+                        'status' => 'failed',
+                        'claim_token' => null,
+                        'error_message' => $message,
+                        'response' => [
+                            'outcome' => 'failed',
+                            'reason' => 'verification_attempts_exhausted',
+                        ],
+                    ]);
+
+                    if ($contextId) {
+                        \App\Models\WifiPortalContext::query()
+                            ->whereKey($contextId)
+                            ->whereNull('identity_verified_at')
+                            ->update([
+                                'last_error' => $message,
+                                'updated_at' => now(),
+                            ]);
+                    }
+
+                    return ['http_status' => 409, 'body' => [
+                        'success' => false,
+                        'status' => 'failed',
+                        'message' => $message,
+                    ]];
+                }
+
                 $command->update([
                     'status' => 'unknown',
                     'error_message' => 'Acknowledgement arrived after the command claim lease expired.',

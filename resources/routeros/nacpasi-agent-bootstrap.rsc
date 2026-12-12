@@ -118,12 +118,12 @@
                 :error "Missing credential reference."
             }
 
-            :local servers [/ip hotspot server find where disabled=no]
+            :local servers [/ip hotspot find where disabled=no]
             :if ([:len $servers] = 0) do={
                 :error "No enabled HotSpot server exists."
             }
 
-            :local serverProfile [/ip hotspot server get [:pick $servers 0] profile]
+            :local serverProfile [/ip hotspot get [:pick $servers 0] profile]
             :local loginBy [/ip hotspot profile get $serverProfile login-by]
             :if ([:typeof [:find $loginBy "mac"]] = "nil") do={
                 :error "MAC login is not enabled in the existing HotSpot profile. No profile settings were changed."
@@ -136,8 +136,7 @@
             :if ([:len $profileIds] = 0) do={
                 /ip hotspot user profile add \
                     name=$profileName \
-                    shared-users=1 \
-                    comment=("NACPASI session " . $sessionId)
+                    shared-users=1
             } else={
                 /ip hotspot user profile set [:pick $profileIds 0] shared-users=1
             }

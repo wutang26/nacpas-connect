@@ -1029,6 +1029,123 @@ class MikrotikCommandTest extends TestCase
         ]);
     }
 
+    public function test_expired_verification_claim_is_retried_with_a_new_claim_token(): void
+    {
+        $fixture = $this->createRouterFixture();
+        $context = $this->createVerificationContext($fixture);
+
+        $command = app(NetworkCommandService::class)->verifyPortalClient(
+            $fixture['integration'],
+            $context
+        );
+
+        $firstPoll = $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/poll')
+            ->assertOk();
+
+        $oldClaimToken = $firstPoll->json('command.claim_token');
+
+        $command->update([
+            'claim_expires_at' => now()->subSecond(),
+        ]);
+
+        $secondPoll = $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/poll')
+            ->assertOk()
+            ->assertJsonPath('command.command_uuid', $command->command_uuid)
+            ->assertJsonPath('command.command_type', 'verify_portal_client');
+
+        $newClaimToken = $secondPoll->json('command.claim_token');
+
+        $this->assertNotSame($oldClaimToken, $newClaimToken);
+        $this->assertSame('processing', $command->fresh()->status);
+        $this->assertSame(2, $command->fresh()->attempts);
+        $this->assertNull($context->fresh()->identity_verified_at);
+        $this->assertNull($context->fresh()->last_error);
+
+        // An ACK using the expired claim token must not verify the device.
+        $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/ack', [
+                'command_uuid' => $command->command_uuid,
+                'claim_token' => $oldClaimToken,
+                'outcome' => 'succeeded',
+                'response' => [
+                    'verified' => true,
+                    'client_mac' => 'AA:BB:CC:DD:EE:01',
+                    'client_ip' => '192.168.10.100',
+                ],
+            ])
+            ->assertStatus(403);
+
+        $this->assertNull($context->fresh()->identity_verified_at);
+    }
+
+    public function test_verification_claim_exhaustion_marks_portal_context_failed(): void
+    {
+        $fixture = $this->createRouterFixture();
+        $context = $this->createVerificationContext($fixture);
+
+        $command = app(NetworkCommandService::class)->verifyPortalClient(
+            $fixture['integration'],
+            $context
+        );
+
+        $command->update([
+            'status' => 'processing',
+            'attempts' => 3,
+            'claim_token' => str_repeat('a', 64),
+            'claimed_at' => now()->subMinutes(2),
+            'claim_expires_at' => now()->subSecond(),
+        ]);
+
+        $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/poll')
+            ->assertOk()
+            ->assertJsonPath('command', null);
+
+        $this->assertSame('failed', $command->fresh()->status);
+        $this->assertSame(
+            'verification_attempts_exhausted',
+            $command->fresh()->response['reason']
+        );
+        $this->assertNotNull($context->fresh()->last_error);
+        $this->assertNull($context->fresh()->identity_verified_at);
+    }
+
+    public function test_unrecoverable_unknown_verification_persists_context_error(): void
+    {
+        $fixture = $this->createRouterFixture();
+        $context = $this->createVerificationContext($fixture);
+
+        $command = app(NetworkCommandService::class)->verifyPortalClient(
+            $fixture['integration'],
+            $context
+        );
+
+        $command->update([
+            'status' => 'unknown',
+            'attempts' => 1,
+            'response' => [
+                'outcome' => 'unknown',
+                'reason' => 'router_reported_unknown',
+            ],
+        ]);
+
+        $result = app(NetworkCommandService::class)->verifyPortalClient(
+            $fixture['integration'],
+            $context->fresh()
+        );
+
+        $this->assertSame($command->id, $result->id);
+        $this->assertSame('failed', $result->fresh()->status);
+        $this->assertSame(
+            'verification_not_recoverable',
+            $result->fresh()->response['reason']
+        );
+        $this->assertNotNull($context->fresh()->last_error);
+        $this->assertNull($context->fresh()->identity_verified_at);
+    }
+
     public function test_mikrotik_verification_ack_confirms_portal_identity(): void
     {
         $fixture = $this->createRouterFixture();

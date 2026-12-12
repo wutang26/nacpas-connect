@@ -290,6 +290,16 @@ class HotspotController extends Controller
                 ->first();
         }
 
+        // A failed, unverified context must not block a fresh captive
+        // redirect from retrying device verification.
+        if (
+            $context &&
+            !$context->identity_verified_at &&
+            filled($context->last_error)
+        ) {
+            $context = null;
+        }
+
         if (!$context) {
             $context = WifiPortalContext::create([
                 'context_token' => (string) Str::uuid(),

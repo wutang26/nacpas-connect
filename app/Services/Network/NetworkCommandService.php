@@ -322,9 +322,54 @@ class NetworkCommandService
                     'pending',
                     'processing',
                     'succeeded',
-                    'unknown',
                 ], true)) {
                     return $existing;
+                }
+
+                if ($existing->status === 'unknown') {
+                    $reason = $existing->response['reason'] ?? null;
+
+                    if (
+                        in_array($reason, [
+                            'claim_lease_expired',
+                            'late_acknowledgement',
+                        ], true) &&
+                        $existing->attempts < 3
+                    ) {
+                        $existing->update([
+                            'status' => 'pending',
+                            'claim_token' => null,
+                            'claimed_at' => null,
+                            'claim_expires_at' => null,
+                            'error_message' => 'Identity verification retry scheduled.',
+                            'response' => [
+                                'outcome' => 'pending',
+                                'reason' => 'verification_retry_scheduled',
+                            ],
+                        ]);
+
+                        $lockedContext->update(['last_error' => null]);
+
+                        return $existing->fresh();
+                    }
+
+                    $message = 'The previous router identity verification could not be safely recovered. Reconnect to WiFi and try again.';
+
+                    // Persist the terminal failure inside this transaction.
+                    // Throwing here would roll back the context last_error.
+                    $existing->update([
+                        'status' => 'failed',
+                        'claim_token' => null,
+                        'error_message' => $message,
+                        'response' => [
+                            'outcome' => 'failed',
+                            'reason' => 'verification_not_recoverable',
+                        ],
+                    ]);
+
+                    $lockedContext->update(['last_error' => $message]);
+
+                    return $existing->fresh();
                 }
 
                 // A failed verification is not automatically retried.
