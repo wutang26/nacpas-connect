@@ -3,7 +3,7 @@
 # Configure nacpasiToken securely before running nacpasiRun.
 
 :global nacpasiBaseUrl "https://nacpasi.co.tz/api/mikrotik"
-:global nacpasiToken ""
+:global nacpasiToken
 
 :global nacpasiRun do={
     :global nacpasiBaseUrl
@@ -311,11 +311,11 @@
 
     # ACK exactly once for this claimed command.
     :local ack {
-        command_uuid=$commandUuid;
-        claim_token=$claimToken;
-        outcome=$outcome;
-        message=$message;
-        response=$proof
+        "command_uuid"=$commandUuid;
+        "claim_token"=$claimToken;
+        "outcome"=$outcome;
+        "message"=$message;
+        "response"=$proof
     }
     :local ackBody [:serialize to=json value=$ack]
     :local ackResult [/tool fetch \
