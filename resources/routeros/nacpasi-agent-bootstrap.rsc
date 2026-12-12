@@ -66,7 +66,7 @@
 
     :local outcome "failed"
     :local message "Command type is unsupported or command validation failed."
-    :local proof {}
+    :local proof [:toarray ""]
 
     # A malformed claim cannot be acknowledged safely.
     :if (([:len $commandUuid] = 0) || ([:len $claimToken] != 64)) do={
@@ -305,7 +305,7 @@
     } do={
         :set outcome "failed"
         :set message [:tostr $executionError]
-        :set proof {}
+        :set proof [:toarray ""]
         :log error ("NACPASI: " . $commandType . " failed: " . $message)
     }
 
