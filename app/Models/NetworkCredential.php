@@ -13,6 +13,7 @@ class NetworkCredential extends Model
         'credential_type',
         'username',
         'secret',
+        'token_hash',
         'endpoint',
         'metadata',
         'status',

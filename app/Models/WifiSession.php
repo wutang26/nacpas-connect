@@ -4,6 +4,7 @@ namespace App\Models;
 
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -60,4 +61,10 @@ class WifiSession extends Model
 {
     return $this->hasMany(NetworkCommand::class);
 }
+
+    public function credential(): HasOne
+    {
+        return $this->hasOne(WifiSessionCredential::class);
+    }
+
 }

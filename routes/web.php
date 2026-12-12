@@ -396,6 +396,14 @@ Route::prefix('portal')
         Route::get('/{site:slug}', [HotspotController::class, 'show'])
             ->name('show');
 
+        Route::get('/{site:slug}/context/{contextToken}/status', [
+            HotspotController::class,
+            'mikrotikIdentityStatus',
+        ])
+            ->middleware('throttle:60,1')
+            ->whereUuid('contextToken')
+            ->name('context.status');
+
         Route::get('/{site:slug}/notifications', [
             \App\Http\Controllers\Portal\PortalNotificationController::class,
             'index',
@@ -512,7 +520,15 @@ Route::middleware(['auth', 'verified'])
     });
 
 
-    /*
+    Route::middleware(['auth', 'verified', 'permission:network.management.view'])
+    ->get('/network-technologies', [NetworkConnectionController::class, 'technologiesIndex'])
+    ->name('network-technologies');
+
+    Route::middleware(['auth', 'verified', 'permission:network.management.view'])
+    ->get('/network-integrations/mikrotik', [NetworkConnectionController::class, 'mikrotikIndex'])
+    ->name('network-integrations.mikrotik');
+
+/*
 |--------------------------------------------------------------------------
 | Network Connection Monitor
 |--------------------------------------------------------------------------
@@ -530,6 +546,23 @@ Route::middleware([
         Route::get('/', 'index')
             ->middleware('permission:network.management.view')
             ->name('index');
+
+            //Mikrotik
+            Route::post('/mikrotik', 'registerMikrotik')
+        ->middleware([
+            'permission:network.devices.manage',
+            'throttle:5,1',
+        ])
+        ->name('mikrotik.register');
+
+        Route::post('/mikrotik/{integration}/sessions/{session}/disconnect', 'disconnectMikrotik')
+            ->middleware([
+                'permission:network.devices.manage',
+                'throttle:20,1',
+            ])
+            ->whereNumber('integration')
+            ->whereNumber('session')
+            ->name('mikrotik.sessions.disconnect');
 
         Route::post('/{integration}/test', 'test')
             ->middleware([

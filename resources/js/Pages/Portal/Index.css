@@ -438,12 +438,12 @@
     font-size: 19px;
 }
 
-.demo-notice {
+.payment-notice {
     margin: 15px 0 0;
     padding: 11px 13px;
-    color: #80652c;
-    background: #fff9e9;
-    border: 1px solid #f4e8c8;
+    color: #315b43;
+    background: #f1f8f3;
+    border: 1px solid #d8e9dc;
     border-radius: 8px;
     font-size: 10px;
     line-height: 1.7;
@@ -1371,3 +1371,67 @@
         font-size: 8px;
     }
 }
+
+
+/* MikroTik client identity verification */
+.portal-identity-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 0 0 22px;
+    padding: 15px 17px;
+    border: 1px solid #d7e5dc;
+    border-radius: 12px;
+    background: #f2f8f4;
+    color: #123d2b;
+}
+
+.portal-identity-status-icon {
+    display: flex;
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #dcefe3;
+    color: #123d2b;
+    font-weight: 800;
+}
+
+.portal-identity-status strong {
+    display: block;
+    margin: 0 0 4px;
+    font-size: 14px;
+}
+
+.portal-identity-status p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.portal-identity-status.is-pending {
+    border-color: #d8e3ed;
+    background: #f4f8fc;
+    color: #24445f;
+}
+
+.portal-identity-status.is-pending .portal-identity-status-icon {
+    background: #e1edf7;
+    color: #24445f;
+}
+
+.portal-identity-status.is-failed,
+.portal-identity-status.is-expired {
+    border-color: #f0d5d5;
+    background: #fff5f5;
+    color: #8b2929;
+}
+
+.portal-identity-status.is-failed .portal-identity-status-icon,
+.portal-identity-status.is-expired .portal-identity-status-icon {
+    background: #f9e1e1;
+    color: #8b2929;
+}
+

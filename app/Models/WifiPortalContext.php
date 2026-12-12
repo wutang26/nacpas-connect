@@ -14,6 +14,11 @@ class WifiPortalContext extends Model
         'payment_id',
         'subscription_id',
         'wifi_session_id',
+        'provider',
+        'network_integration_id',
+        'device_id',
+        'router_session_id',
+        'identity_verified_at',
         'client_mac',
         'client_ip',
         'ap_mac',
@@ -35,6 +40,7 @@ class WifiPortalContext extends Model
         return [
             'omada_timestamp' => 'integer',
             'authorization_attempts' => 'integer',
+            'identity_verified_at' => 'datetime',
             'authorized_at' => 'datetime',
             'expires_at' => 'datetime',
         ];

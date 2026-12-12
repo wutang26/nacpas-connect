@@ -767,3 +767,44 @@
         width: 100%;
     }
 }
+.nc-settings-section select {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    background: #fff;
+    color: #123d2b;
+}
+
+.nc-settings-section select:focus,
+.nc-token-field:focus {
+    outline: 2px solid #218653;
+    outline-offset: 2px;
+}
+
+.nc-token-field {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    border: 1px solid #218653;
+    border-radius: 8px;
+    background: #f5faf7;
+    color: #123d2b;
+    font-family: monospace;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    resize: vertical;
+}
+
+.nc-field-error {
+    display: block;
+    margin-top: 5px;
+    color: #b42318;
+    font-size: 12px;
+}
+
+.nc-settings-section select[aria-invalid="true"],
+.nc-form-field input[aria-invalid="true"] {
+    border-color: #b42318;
+}

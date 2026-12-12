@@ -46,6 +46,15 @@ class NetworkCommandProcessor
                 return;
             }
 
+                            /*
+                * This queue processor is exclusively for Omada.
+                * MikroTik commands are executed by the router through
+                * its authenticated HTTPS polling and acknowledgement API.
+                */
+                if ($command->integration->provider !== 'omada') {
+                    return;
+                }
+
             if (!in_array($command->command_type, [
                 'authorize_client',
                 'disconnect_client',

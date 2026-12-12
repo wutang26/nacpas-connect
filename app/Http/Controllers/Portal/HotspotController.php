@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Models\Site;
+use App\Models\NetworkIntegration;
 use App\Models\WifiPortalContext;
+use App\Services\Network\NetworkCommandService;
+use InvalidArgumentException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -39,10 +42,50 @@ class HotspotController extends Controller
                 'device_limit',
             ]);
 
-        $contextToken = $this->captureOmadaContext(
-            $request,
-            $site
-        );
+        // Route Omada redirects directly to Omada context capture.
+        // This avoids unnecessary MikroTik database recovery queries
+        // on every initial Omada captive-portal redirect.
+        $omadaParameters = [
+            'clientMac',
+            'clientIp',
+            'apMac',
+            'ssidName',
+            'radioId',
+            'site',
+            'redirectUrl',
+            't',
+        ];
+
+        $hasOmadaParameters = collect($omadaParameters)
+            ->contains(fn ($name) => $request->query->has($name));
+
+        if ($hasOmadaParameters) {
+            $contextToken = $this->captureOmadaContext(
+                $request,
+                $site
+            );
+        } else {
+            // MikroTik redirects still require router identity verification.
+            $contextToken = $this->captureMikrotikContext(
+                $request,
+                $site
+            );
+
+            // Preserve recovery of existing Omada contexts on normal reloads.
+            if (!$contextToken) {
+                $contextToken = $this->captureOmadaContext(
+                    $request,
+                    $site
+                );
+            }
+        }
+
+        $contextProvider = $contextToken
+            ? WifiPortalContext::query()
+                ->where('context_token', $contextToken)
+                ->where('site_id', $site->id)
+                ->value('provider')
+            : null;
 
         return Inertia::render('Portal/Index', [
             'site' => [
@@ -54,7 +97,235 @@ class HotspotController extends Controller
             ],
             'packages' => $packages,
             'contextToken' => $contextToken,
+            'contextProvider' => $contextProvider,
         ]);
+    }
+
+    /**
+     * Return the MikroTik identity verification state for this browser.
+     *
+     * The context is bound to the current Laravel session, site and provider.
+     * This endpoint is read-only and never authorizes a WiFi client.
+     */
+    public function mikrotikIdentityStatus(
+        Request $request,
+        Site $site,
+        string $contextToken
+    ) {
+        $sessionId = $request->session()->getId();
+
+        abort_if(!$sessionId, 419);
+
+        $context = WifiPortalContext::query()
+            ->where('context_token', $contextToken)
+            ->where('site_id', $site->id)
+            ->where('provider', 'mikrotik')
+            ->where('session_hash', hash('sha256', $sessionId))
+            ->first();
+
+        // Do not reveal whether a token belongs to another browser or site.
+        abort_if(!$context, 404);
+
+        if (!$context->expires_at || $context->expires_at->isPast()) {
+            return response()->json([
+                'success' => true,
+                'identity_status' => 'expired',
+                'verified' => false,
+            ]);
+        }
+
+        $verified = $context->identity_verified_at !== null;
+
+        return response()->json([
+            'success' => true,
+            'identity_status' => $verified
+                ? 'verified'
+                : ($context->last_error ? 'failed' : 'pending'),
+            'verified' => $verified,
+            'message' => $verified ? null : $context->last_error,
+            'expires_at' => $context->expires_at->toISOString(),
+        ]);
+    }
+
+    /**
+     * Capture MikroTik HotSpot redirect identity and ask the registered
+     * router to verify it. Query-string MAC/IP values are not trusted
+     * until the router acknowledges the verification command.
+     */
+    private function captureMikrotikContext(
+        Request $request,
+        Site $site
+    ): ?string {
+        $hasMikrotikParameters =
+            $request->query->has('mac') ||
+            $request->query->has('ip');
+
+        // Recover an existing MikroTik context on a normal page reload.
+        // Never create a new context or verification command during recovery.
+        if (!$hasMikrotikParameters) {
+            $sessionId = $request->session()->getId();
+
+            if (!$sessionId) {
+                return null;
+            }
+
+            $sessionKey = 'wifi_portal_context_token:' . $site->id;
+            $sessionHash = hash('sha256', $sessionId);
+            $sessionToken = $request->session()->get($sessionKey);
+
+            $context = null;
+
+            if ($sessionToken) {
+                $context = WifiPortalContext::query()
+                    ->where('context_token', $sessionToken)
+                    ->where('site_id', $site->id)
+                    ->where('session_hash', $sessionHash)
+                    ->where('provider', 'mikrotik')
+                    ->where('context_status', 'captured')
+                    ->where('expires_at', '>', now())
+                    ->whereNotNull('client_mac')
+                    ->whereNotNull('client_ip')
+                    ->first();
+            }
+
+            // Recover only a context belonging to this exact browser session
+            // and site. Never fall back to another provider.
+            if (!$context) {
+                $context = WifiPortalContext::query()
+                    ->where('site_id', $site->id)
+                    ->where('session_hash', $sessionHash)
+                    ->where('provider', 'mikrotik')
+                    ->where('context_status', 'captured')
+                    ->where('expires_at', '>', now())
+                    ->whereNotNull('client_mac')
+                    ->whereNotNull('client_ip')
+                    ->latest('id')
+                    ->first();
+            }
+
+            if (!$context) {
+                $request->session()->forget($sessionKey);
+
+                return null;
+            }
+
+            $request->session()->put(
+                $sessionKey,
+                $context->context_token
+            );
+
+            return $context->context_token;
+        }
+
+        $validator = Validator::make(
+            $request->query(),
+            [
+                'mac' => [
+                    'required',
+                    'string',
+                    'max:50',
+                    'regex:/\A(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\z/',
+                ],
+                'ip' => [
+                    'required',
+                    'ip',
+                    'max:45',
+                ],
+            ]
+        );
+
+        if ($validator->fails()) {
+            abort(
+                422,
+                'MikroTik imetuma utambulisho wa kifaa usio sahihi. Tafadhali reconnect WiFi.'
+            );
+        }
+
+        $sessionId = $request->session()->getId();
+
+        abort_if(
+            !$sessionId,
+            419,
+            'Browser session haijaanzishwa. Tafadhali jaribu tena.'
+        );
+
+        $integration = NetworkIntegration::query()
+            ->where('site_id', $site->id)
+            ->where('provider', 'mikrotik')
+            ->where('status', 'active')
+            ->whereNotNull('router_device_id')
+            ->first();
+
+        abort_if(
+            !$integration,
+            503,
+            'MikroTik router haijaunganishwa kikamilifu na NACPASI. Tafadhali jaribu tena baadaye.'
+        );
+
+        $clientMac = strtoupper(
+            str_replace('-', ':', $validator->validated()['mac'])
+        );
+
+        $clientIp = $validator->validated()['ip'];
+
+        $sessionHash = hash('sha256', $sessionId);
+        $sessionKey = 'wifi_portal_context_token:' . $site->id;
+        $sessionToken = $request->session()->get($sessionKey);
+
+        // Reuse this browser's matching context on refresh. This also
+        // prevents duplicate verification commands for the same redirect.
+        $context = null;
+
+        if ($sessionToken) {
+            $context = WifiPortalContext::query()
+                ->where('context_token', $sessionToken)
+                ->where('site_id', $site->id)
+                ->where('session_hash', $sessionHash)
+                ->where('provider', 'mikrotik')
+                ->where('network_integration_id', $integration->id)
+                ->where('client_mac', $clientMac)
+                ->where('client_ip', $clientIp)
+                ->where('context_status', 'captured')
+                ->where('expires_at', '>', now())
+                ->first();
+        }
+
+        if (!$context) {
+            $context = WifiPortalContext::create([
+                'context_token' => (string) Str::uuid(),
+                'session_hash' => $sessionHash,
+                'site_id' => $site->id,
+                'provider' => 'mikrotik',
+                'network_integration_id' => $integration->id,
+                'device_id' => $integration->router_device_id,
+                'client_mac' => $clientMac,
+                'client_ip' => $clientIp,
+                'context_status' => 'captured',
+                'authorization_status' => 'not_started',
+                'expires_at' => now()->addMinutes(60),
+            ]);
+        }
+
+        if (!$context->identity_verified_at) {
+            try {
+                app(NetworkCommandService::class)
+                    ->verifyPortalClient($integration, $context);
+            } catch (InvalidArgumentException $exception) {
+                report($exception);
+
+                abort(
+                    409,
+                    'Router haijaweza kuthibitisha kifaa hiki. Tafadhali reconnect WiFi ujaribu tena.'
+                );
+            }
+        }
+
+        $request->session()->put(
+            $sessionKey,
+            $context->context_token
+        );
+
+        return $context->context_token;
     }
 
     /**
@@ -103,6 +374,10 @@ class HotspotController extends Controller
                     ->where('context_token', $sessionToken)
                     ->where('site_id', $site->id)
                     ->where('session_hash', $sessionHash)
+                    ->where(function ($query) {
+                        $query->where('provider', 'omada')
+                            ->orWhereNull('provider');
+                    })
                     ->where('context_status', 'captured')
                     ->where('expires_at', '>', now())
                     ->whereNotNull('client_mac')
@@ -116,6 +391,10 @@ class HotspotController extends Controller
                 $context = WifiPortalContext::query()
                     ->where('site_id', $site->id)
                     ->where('session_hash', $sessionHash)
+                    ->where(function ($query) {
+                        $query->where('provider', 'omada')
+                            ->orWhereNull('provider');
+                    })
                     ->where('context_status', 'captured')
                     ->where('expires_at', '>', now())
                     ->whereNotNull('client_mac')

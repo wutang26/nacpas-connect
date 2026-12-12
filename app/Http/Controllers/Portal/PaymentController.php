@@ -153,6 +153,44 @@ class PaymentController extends Controller
                             'Taarifa za kifaa hazijathibitishwa au zimekwisha muda. Tafadhali fungua upya ukurasa wa WiFi.',
                     ]);
                 }
+
+                $provider = $portalContext->provider ?: 'omada';
+
+                if ($provider === 'mikrotik') {
+                    $routerIntegration = \App\Models\NetworkIntegration::query()
+                        ->whereKey($portalContext->network_integration_id)
+                        ->where('site_id', $site->id)
+                        ->where('provider', 'mikrotik')
+                        ->where('status', 'active')
+                        ->where('router_device_id', $portalContext->device_id)
+                        ->first();
+
+                    if (
+                        ! $portalContext->identity_verified_at ||
+                        ! $portalContext->device_id ||
+                        ! $routerIntegration
+                    ) {
+                        throw ValidationException::withMessages([
+                            'context_token' =>
+                                'Router bado haijathibitisha kifaa chako. Subiri uthibitisho kisha ujaribu tena.',
+                        ]);
+                    }
+                } elseif (
+                    $provider !== 'omada' ||
+                    ! $portalContext->client_mac ||
+                    ! $portalContext->client_ip ||
+                    ! $portalContext->ap_mac ||
+                    ! $portalContext->ssid_name ||
+                    $portalContext->radio_id === null ||
+                    trim((string) $portalContext->radio_id) === '' ||
+                    ! $portalContext->controller_site_id ||
+                    ! $portalContext->redirect_url
+                ) {
+                    throw ValidationException::withMessages([
+                        'context_token' =>
+                            'Taarifa za portal hazijakamilika. Tafadhali fungua upya ukurasa wa WiFi.',
+                    ]);
+                }
             }
 
             $customer = Customer::where('site_id', $site->id)
@@ -578,6 +616,7 @@ class PaymentController extends Controller
                 'subscriptions.package_name',
                 'subscriptions.status as subscription_status',
 
+                'wifi_portal_contexts.provider as network_provider',
                 'wifi_portal_contexts.authorization_status as network_authorization_status',
                 'wifi_portal_contexts.last_error as network_error',
                 'wifi_sessions.status as wifi_session_status',
@@ -600,6 +639,7 @@ class PaymentController extends Controller
             'payment' => [
                 'reference' => $payment->internal_reference,
                 'provider' => $payment->provider,
+                'network_provider' => $payment->network_provider ?: 'omada',
                 'provider_reference' => $payment->provider_reference,
                 'amount' => $payment->amount,
                 'currency' => $payment->currency,

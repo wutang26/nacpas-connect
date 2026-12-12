@@ -135,16 +135,11 @@ class FastLipaNetworkFulfillment
                 if (
                     $context->context_status !== 'attached' ||
                     ! $context->client_mac ||
-                    ! $context->client_ip ||
-                    ! $context->ap_mac ||
-                    ! $context->ssid_name ||
-                    ($context->radio_id === null || trim((string) $context->radio_id) === '') ||
-                    ! $context->controller_site_id ||
-                    ! $context->redirect_url
+                    ! $context->client_ip
                 ) {
                     $context->update([
                         'authorization_status' => 'failed',
-                        'last_error' => 'Attached Omada portal context is incomplete.',
+                        'last_error' => 'Attached portal context is incomplete.',
                     ]);
 
                     return [
@@ -153,76 +148,133 @@ class FastLipaNetworkFulfillment
                     ];
                 }
 
-                $integration = NetworkIntegration::query()
-                    ->where('site_id', $subscription->site_id)
-                    ->where('provider', 'omada')
-                    ->where('status', 'active')
-                    ->first();
+                $provider = $context->provider ?: 'omada';
 
-                if (! $integration) {
-                    $context->update([
-                        'authorization_status' => 'failed',
-                        'last_error' => 'Active Omada integration was not found.',
-                    ]);
+                if ($provider === 'mikrotik') {
+                    $integration = NetworkIntegration::query()
+                        ->whereKey($context->network_integration_id)
+                        ->where('site_id', $subscription->site_id)
+                        ->where('provider', 'mikrotik')
+                        ->where('status', 'active')
+                        ->where('router_device_id', $context->device_id)
+                        ->first();
 
-                    return [
-                        'success' => false,
-                        'status' => 'omada_integration_unavailable',
-                    ];
-                }
+                    if (
+                        ! $context->identity_verified_at ||
+                        ! $context->device_id ||
+                        ! $integration
+                    ) {
+                        $context->update([
+                            'authorization_status' => 'failed',
+                            'last_error' => 'MikroTik client identity or router integration binding is not verified.',
+                        ]);
 
-                $settings = $integration->settings ?? [];
-                $controllerId = $settings['controller_id'] ?? null;
+                        return [
+                            'success' => false,
+                            'status' => 'mikrotik_identity_not_verified',
+                        ];
+                    }
+                } elseif ($provider === 'omada') {
+                    if (
+                        ! $context->ap_mac ||
+                        ! $context->ssid_name ||
+                        $context->radio_id === null ||
+                        trim((string) $context->radio_id) === '' ||
+                        ! $context->controller_site_id ||
+                        ! $context->redirect_url
+                    ) {
+                        $context->update([
+                            'authorization_status' => 'failed',
+                            'last_error' => 'Attached Omada portal context is incomplete.',
+                        ]);
 
-                $configuredControllerSite = $integration->controller_site_id
-                    ?: ($settings['controller_site_id'] ?? null);
+                        return [
+                            'success' => false,
+                            'status' => 'portal_context_incomplete',
+                        ];
+                    }
 
-                $controllerUrl = parse_url(
-                    (string) $integration->controller_url
-                );
+                    $integration = NetworkIntegration::query()
+                        ->where('site_id', $subscription->site_id)
+                        ->where('provider', 'omada')
+                        ->where('status', 'active')
+                        ->first();
 
-                if (
-                    empty($controllerId) ||
-                    ! is_array($controllerUrl) ||
-                    strtolower($controllerUrl['scheme'] ?? '') !== 'https' ||
-                    empty($controllerUrl['host']) ||
-                    (
-                        $configuredControllerSite &&
-                        ! hash_equals(
-                            (string) $configuredControllerSite,
-                            (string) $context->controller_site_id
+                    if (! $integration) {
+                        $context->update([
+                            'authorization_status' => 'failed',
+                            'last_error' => 'Active Omada integration was not found.',
+                        ]);
+
+                        return [
+                            'success' => false,
+                            'status' => 'omada_integration_unavailable',
+                        ];
+                    }
+
+                    $settings = $integration->settings ?? [];
+                    $controllerId = $settings['controller_id'] ?? null;
+
+                    $configuredControllerSite = $integration->controller_site_id
+                        ?: ($settings['controller_site_id'] ?? null);
+
+                    $controllerUrl = parse_url(
+                        (string) $integration->controller_url
+                    );
+
+                    if (
+                        empty($controllerId) ||
+                        ! is_array($controllerUrl) ||
+                        strtolower($controllerUrl['scheme'] ?? '') !== 'https' ||
+                        empty($controllerUrl['host']) ||
+                        (
+                            $configuredControllerSite &&
+                            ! hash_equals(
+                                (string) $configuredControllerSite,
+                                (string) $context->controller_site_id
+                            )
                         )
-                    )
-                ) {
+                    ) {
+                        $context->update([
+                            'authorization_status' => 'failed',
+                            'last_error' => 'Omada controller configuration is incomplete or does not match the portal context.',
+                        ]);
+
+                        return [
+                            'success' => false,
+                            'status' => 'omada_configuration_invalid',
+                        ];
+                    }
+
+                    $hasOperatorCredential = NetworkCredential::query()
+                        ->where('site_id', $subscription->site_id)
+                        ->where('provider', 'omada')
+                        ->where('credential_type', 'hotspot_operator')
+                        ->where('status', 'active')
+                        ->whereNotNull('username')
+                        ->whereNotNull('secret')
+                        ->exists();
+
+                    if (! $hasOperatorCredential) {
+                        $context->update([
+                            'authorization_status' => 'failed',
+                            'last_error' => 'Active Omada hotspot operator credentials were not found.',
+                        ]);
+
+                        return [
+                            'success' => false,
+                            'status' => 'omada_credentials_missing',
+                        ];
+                    }
+                } else {
                     $context->update([
                         'authorization_status' => 'failed',
-                        'last_error' => 'Omada controller configuration is incomplete or does not match the portal context.',
+                        'last_error' => 'Unsupported network provider for this portal context.',
                     ]);
 
                     return [
                         'success' => false,
-                        'status' => 'omada_configuration_invalid',
-                    ];
-                }
-
-                $hasOperatorCredential = NetworkCredential::query()
-                    ->where('site_id', $subscription->site_id)
-                    ->where('provider', 'omada')
-                    ->where('credential_type', 'hotspot_operator')
-                    ->where('status', 'active')
-                    ->whereNotNull('username')
-                    ->whereNotNull('secret')
-                    ->exists();
-
-                if (! $hasOperatorCredential) {
-                    $context->update([
-                        'authorization_status' => 'failed',
-                        'last_error' => 'Active Omada hotspot operator credentials were not found.',
-                    ]);
-
-                    return [
-                        'success' => false,
-                        'status' => 'omada_credentials_missing',
+                        'status' => 'unsupported_network_provider',
                     ];
                 }
 
@@ -253,8 +305,15 @@ class FastLipaNetworkFulfillment
                     'last_error' => null,
                 ]);
 
-                $command = $this->networkCommandService
-                    ->authorizeClient($integration, $wifiSession);
+                $command = $integration->provider === 'mikrotik'
+                    ? $this->networkCommandService->provisionHotspotUser(
+                        $integration,
+                        $wifiSession
+                    )
+                    : $this->networkCommandService->authorizeClient(
+                        $integration,
+                        $wifiSession
+                    );
 
                 return [
                     'success' => true,

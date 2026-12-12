@@ -133,6 +133,10 @@ class HandleInertiaRequests extends Middleware
                 'warning' => fn () => $request->session()->get('warning'),
 
                 'info' => fn () => $request->session()->get('info'),
+
+                'connection_test' => fn () => $request->session()->get('connection_test'),
+
+                'mikrotik_router_token' => fn () => $request->session()->get('mikrotik_router_token'),
             ],
         ];
     }

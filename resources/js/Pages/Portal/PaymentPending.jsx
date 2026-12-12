@@ -21,7 +21,11 @@ const getNumberLocale = (country) => {
     return locales[country] || 'en-TZ';
 };
 
+const getNetworkProviderName = (payment) =>
+    payment.network_provider === 'mikrotik' ? 'MikroTik' : 'Omada';
+
 const getPaymentState = (payment) => {
+    const networkProviderName = getNetworkProviderName(payment);
     const networkStatus = payment.network_authorization_status || 'not_started';
     const wifiStatus = payment.wifi_session_status;
 
@@ -36,7 +40,7 @@ const getPaymentState = (payment) => {
             label: 'INTERNET IMEUNGANISHWA',
             title: 'Malipo yamefanikiwa!',
             description:
-                'Malipo yamethibitishwa na Omada imeidhinisha kifaa chako. Unaweza kuendelea kutumia internet.',
+                `Malipo yamethibitishwa na ${networkProviderName} imeidhinisha kifaa chako. Unaweza kuendelea kutumia internet.`,
         };
     }
 
@@ -46,7 +50,7 @@ const getPaymentState = (payment) => {
             label: 'MALIPO YAMETHIBITISHWA',
             title: 'Internet bado haijaunganishwa',
             description:
-                'FastLipa imethibitisha malipo yako, lakini Omada haijaidhinisha kifaa. Usilipe tena. Tafadhali wasiliana na msimamizi wa NACPASI akusaidie.',
+                `FastLipa imethibitisha malipo yako, lakini ${networkProviderName} haijaidhinisha kifaa. Usilipe tena. Tafadhali wasiliana na msimamizi wa NACPASI akusaidie.`,
         };
     }
 
@@ -59,7 +63,7 @@ const getPaymentState = (payment) => {
             label: 'MALIPO YAMETHIBITISHWA',
             title: 'Tunathibitisha muunganisho wa internet',
             description:
-                'Malipo yako yamethibitishwa. Majibu ya mwisho kutoka Omada hayajapatikana bado. Usilipe tena wala kuanzisha ombi jingine.',
+                `Malipo yako yamethibitishwa. Majibu ya mwisho kutoka ${networkProviderName} hayajapatikana bado. Usilipe tena wala kuanzisha ombi jingine.`,
         };
     }
 
@@ -69,7 +73,7 @@ const getPaymentState = (payment) => {
             label: 'MALIPO YAMETHIBITISHWA',
             title: 'Tunaunganisha internet yako',
             description:
-                'FastLipa imethibitisha malipo yako. NACPASI inatuma ruhusa kwa Omada ili kifaa chako kipate internet. Tafadhali subiri.',
+                `FastLipa imethibitisha malipo yako. NACPASI inatuma ruhusa kwa ${networkProviderName} ili kifaa chako kipate internet. Tafadhali subiri.`,
         };
     }
 
@@ -128,6 +132,7 @@ export default function PaymentPending({ site, payment }) {
     const numberLocale = getNumberLocale(platformSettings.country);
 
     const state = getPaymentState(payment);
+    const networkProviderName = getNetworkProviderName(payment);
 
     const isPending = payment.status === 'pending';
 
@@ -338,15 +343,15 @@ export default function PaymentPending({ site, payment }) {
                                 {networkStatus === 'failed'
                                     ? 'Malipo yako yako salama; internet inahitaji msaada.'
                                     : networkStatus === 'unknown'
-                                        ? 'Malipo yamethibitishwa; hali ya Omada haijulikani.'
+                                        ? `Malipo yamethibitishwa; hali ya ${networkProviderName} haijulikani.`
                                         : 'Malipo yamethibitishwa.'}
                             </strong>
                             <p>
                                 {networkStatus === 'failed'
                                     ? 'Usilipe tena. Msimamizi anahitaji kukagua authorization ya kifaa chako.'
                                     : networkStatus === 'unknown'
-                                        ? 'Usilipe tena. Mfumo unasubiri uthibitisho wa hali ya kifaa kutoka Omada.'
-                                        : 'Tafadhali subiri wakati NACPASI inaunganisha kifaa chako na Omada.'}
+                                        ? `Usilipe tena. Mfumo unasubiri uthibitisho wa hali ya kifaa kutoka ${networkProviderName}.`
+                                        : `Tafadhali subiri wakati NACPASI inaunganisha kifaa chako na ${networkProviderName}.`}
                             </p>
                         </div>
                     )}
