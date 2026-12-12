@@ -11,3 +11,7 @@ Artisan::command('inspire', function () {
 Schedule::command(
     'payments:reconcile-fastlipa --apply --limit=25 --min-age=1'
 )->everyMinute()->withoutOverlapping(5);
+
+Schedule::command('wifi-sessions:expire --limit=500')
+    ->everyMinute()
+    ->withoutOverlapping(2);

@@ -101,23 +101,19 @@ class DeviceClaimService
                 );
             }
 
-            $existingSession = $subscription->wifiSessions()
-                ->where('client_mac', $clientMac)
-                ->first();
+            $existingSession = $this->findReusableSession(
+                $subscription,
+                $clientMac
+            );
 
             if ($existingSession) {
                 return $existingSession;
             }
 
-            $registeredDevices = $subscription->wifiSessions()
-                ->whereNotNull('client_mac')
-                ->count();
-
-            if ($registeredDevices >= $deviceLimit) {
-                throw new InvalidArgumentException(
-                    'The subscription has reached its device limit.'
-                );
-            }
+            $this->assertDeviceLimit(
+                $subscription,
+                $clientMac
+            );
 
             return WifiSession::create([
                 'site_id' => $subscription->site_id,
@@ -219,23 +215,19 @@ class DeviceClaimService
                 );
             }
 
-            $existingSession = $lockedSubscription->wifiSessions()
-                ->where('client_mac', $clientMac)
-                ->first();
+            $existingSession = $this->findReusableSession(
+                $lockedSubscription,
+                $clientMac
+            );
 
             if ($existingSession) {
                 return $existingSession;
             }
 
-            $registeredDevices = $lockedSubscription->wifiSessions()
-                ->whereNotNull('client_mac')
-                ->count();
-
-            if ($registeredDevices >= $deviceLimit) {
-                throw new InvalidArgumentException(
-                    'The subscription has reached its device limit.'
-                );
-            }
+            $this->assertDeviceLimit(
+                $lockedSubscription,
+                $clientMac
+            );
 
             return WifiSession::create([
                 'site_id' => $lockedSubscription->site_id,
@@ -251,6 +243,46 @@ class DeviceClaimService
                 'status' => 'pending',
             ]);
         }, 3);
+    }
+
+    /**
+     * Reuse only a session that can still represent a live or pending connection.
+     */
+    private function findReusableSession(
+        Subscription $subscription,
+        string $clientMac
+    ): ?WifiSession {
+        return $subscription->wifiSessions()
+            ->where('client_mac', $clientMac)
+            ->whereIn('status', ['pending', 'active'])
+            ->whereNull('ended_at')
+            ->where(function ($query) {
+                $query->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            })
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * One subscription entitlement belongs to exactly one physical device.
+     * Historical sessions for the same MAC allow that device to reconnect,
+     * but a different MAC must never inherit the entitlement.
+     */
+    private function assertDeviceLimit(
+        Subscription $subscription,
+        string $clientMac
+    ): void {
+        $hasAnotherRegisteredDevice = $subscription->wifiSessions()
+            ->whereNotNull('client_mac')
+            ->where('client_mac', '!=', $clientMac)
+            ->exists();
+
+        if ($hasAnotherRegisteredDevice) {
+            throw new InvalidArgumentException(
+                'The subscription has reached its device limit.'
+            );
+        }
     }
 
     private function normalizeMac(string $mac): string

@@ -286,26 +286,19 @@ export default function AuthenticatedLayout({ children }) {
                 title: 'NETWORK MANAGEMENT',
                 items: [
                     {
-                        label: 'Network Connections',
-                        icon: '🔌',
-                        href: '/network-connections',
+                        label: 'Network Technologies',
+                        icon: '🌐',
+                        href: '/network-technologies',
+                    },
+                    {
+                        label: 'MikroTik Management',
+                        icon: 'router',
+                        href: '/network-integrations/mikrotik',
                     },
                     {
                         label: 'Captive Portal Sessions',
                         icon: '📡',
                         href: '/captive-portal-sessions',
-                    },
-                    {
-                        label: 'MikroTik Routers',
-                        icon: '🌐',
-                        href: '/network-integrations/mikrotik',
-                    },
-                    {
-                        label: 'Other Router Brands',
-                        icon: '🖧',
-                        href: '#',
-                        disabled: true,
-                        comingSoon: true,
                     },
                 ],
             }]
@@ -633,7 +626,23 @@ export default function AuthenticatedLayout({ children }) {
                                         }
                                     >
                                         <span className="menu-icon">
-                                            {item.icon}
+                                            {item.icon === 'router' ? (
+                                                <svg
+                                                    className="mikrotik-router-icon"
+                                                    width="21"
+                                                    height="21"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="#C0C0C0"
+                                                    strokeWidth="2"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    aria-hidden="true"
+                                                >
+                                                    <rect x="3" y="8" width="18" height="11" rx="2" />
+                                                    <path d="M7 8V5m10 3V5M7 13h.01M11 13h.01M15 13h.01M19 13h.01M8 19v2m8-2v2M12 19v2" />
+                                                </svg>
+                                            ) : item.icon}
                                         </span>
 
                                         {!sidebarCollapsed && (

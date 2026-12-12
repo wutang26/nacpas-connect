@@ -67,12 +67,7 @@ class VoucherController extends Controller
             ->where('authorization_status', 'not_started')
             ->where('expires_at', '>', now())
             ->whereNotNull('client_mac')
-            ->whereNotNull('client_ip')
-            ->whereNotNull('ap_mac')
-            ->whereNotNull('ssid_name')
-            ->whereNotNull('radio_id')
-            ->whereNotNull('controller_site_id')
-            ->whereNotNull('redirect_url');
+            ->whereNotNull('client_ip');
 
         $context = null;
 
@@ -100,57 +95,99 @@ class VoucherController extends Controller
         // Restore the valid token so subsequent portal requests use the same context.
         $request->session()->put($sessionKey, $context->context_token);
 
-        $integration = NetworkIntegration::query()
-            ->where('site_id', $site->id)
-            ->where('provider', 'omada')
-            ->where('status', 'active')
-            ->latest('id')
-            ->first();
+        $provider = $context->provider ?: 'omada';
 
-        if (! $integration) {
-            throw ValidationException::withMessages([
-                'voucher_code' =>
-                    'Huduma ya kuunganisha kifaa haipatikani kwa sasa. Voucher yako haijatumika.',
-            ]);
-        }
+        if ($provider === 'mikrotik') {
+            $integration = NetworkIntegration::query()
+                ->whereKey($context->network_integration_id)
+                ->where('site_id', $site->id)
+                ->where('provider', 'mikrotik')
+                ->where('status', 'active')
+                ->where('router_device_id', $context->device_id)
+                ->first();
 
-        $settings = $integration->settings ?? [];
-        $controllerId = $settings['controller_id'] ?? null;
+            if (
+                ! $context->identity_verified_at ||
+                ! $context->device_id ||
+                ! $integration
+            ) {
+                throw ValidationException::withMessages([
+                    'voucher_code' =>
+                        'Router bado haijathibitisha kifaa chako. Subiri uthibitisho kisha ujaribu tena.',
+                ]);
+            }
+        } elseif ($provider === 'omada') {
+            if (
+                ! $context->ap_mac ||
+                ! $context->ssid_name ||
+                $context->radio_id === null ||
+                trim((string) $context->radio_id) === '' ||
+                ! $context->controller_site_id ||
+                ! $context->redirect_url
+            ) {
+                throw ValidationException::withMessages([
+                    'voucher_code' =>
+                        'Taarifa za Omada hazijakamilika. Tafadhali fungua upya ukurasa wa WiFi.',
+                ]);
+            }
 
-        $configuredControllerSite = $integration->controller_site_id
-            ?: ($settings['controller_site_id'] ?? null);
+            $integration = NetworkIntegration::query()
+                ->where('site_id', $site->id)
+                ->where('provider', 'omada')
+                ->where('status', 'active')
+                ->latest('id')
+                ->first();
 
-        if (
-            empty($controllerId) ||
-            ! is_string($integration->controller_url) ||
-            ! str_starts_with($integration->controller_url, 'https://') ||
-            (
-                $configuredControllerSite &&
-                ! hash_equals(
-                    (string) $configuredControllerSite,
-                    (string) $context->controller_site_id
+            if (! $integration) {
+                throw ValidationException::withMessages([
+                    'voucher_code' =>
+                        'Huduma ya kuunganisha kifaa haipatikani kwa sasa. Voucher yako haijatumika.',
+                ]);
+            }
+
+            $settings = $integration->settings ?? [];
+            $controllerId = $settings['controller_id'] ?? null;
+
+            $configuredControllerSite = $integration->controller_site_id
+                ?: ($settings['controller_site_id'] ?? null);
+
+            if (
+                empty($controllerId) ||
+                ! is_string($integration->controller_url) ||
+                ! str_starts_with($integration->controller_url, 'https://') ||
+                (
+                    $configuredControllerSite &&
+                    ! hash_equals(
+                        (string) $configuredControllerSite,
+                        (string) $context->controller_site_id
+                    )
                 )
-            )
-        ) {
+            ) {
+                throw ValidationException::withMessages([
+                    'voucher_code' =>
+                        'Mipangilio ya kuunganisha WiFi haijakamilika. Voucher yako haijatumika.',
+                ]);
+            }
+
+            $hasOperatorCredential = NetworkCredential::query()
+                ->where('site_id', $site->id)
+                ->where('provider', 'omada')
+                ->where('credential_type', 'hotspot_operator')
+                ->where('status', 'active')
+                ->whereNotNull('username')
+                ->whereNotNull('secret')
+                ->exists();
+
+            if (! $hasOperatorCredential) {
+                throw ValidationException::withMessages([
+                    'voucher_code' =>
+                        'Taarifa za kuingia kwenye Omada hazijakamilika. Voucher yako haijatumika.',
+                ]);
+            }
+        } else {
             throw ValidationException::withMessages([
                 'voucher_code' =>
-                    'Mipangilio ya kuunganisha WiFi haijakamilika. Voucher yako haijatumika.',
-            ]);
-        }
-
-        $hasOperatorCredential = NetworkCredential::query()
-            ->where('site_id', $site->id)
-            ->where('provider', 'omada')
-            ->where('credential_type', 'hotspot_operator')
-            ->where('status', 'active')
-            ->whereNotNull('username')
-            ->whereNotNull('secret')
-            ->exists();
-
-        if (! $hasOperatorCredential) {
-            throw ValidationException::withMessages([
-                'voucher_code' =>
-                    'Taarifa za kuingia kwenye Omada hazijakamilika. Voucher yako haijatumika.',
+                    'Aina ya mtandao haijaungwa mkono kwa portal hii.',
             ]);
         }
 
@@ -178,17 +215,36 @@ class VoucherController extends Controller
                     ->where('expires_at', '>', now())
                     ->whereNotNull('client_mac')
                     ->whereNotNull('client_ip')
-                    ->whereNotNull('ap_mac')
-                    ->whereNotNull('ssid_name')
-                    ->whereNotNull('radio_id')
-                    ->whereNotNull('controller_site_id')
-                    ->whereNotNull('redirect_url')
                     ->lockForUpdate()
                     ->first();
 
                 if (! $lockedContext) {
                     throw new InvalidArgumentException(
                         'Portal context is no longer available. Reload the WiFi portal.'
+                    );
+                }
+
+                if ($lockedContext->provider === 'mikrotik') {
+                    if (
+                        ! $lockedContext->identity_verified_at ||
+                        (int) $lockedContext->network_integration_id !== (int) $integration->id ||
+                        (int) $lockedContext->device_id !== (int) $integration->router_device_id
+                    ) {
+                        throw new InvalidArgumentException(
+                            'MikroTik has not verified this client or its router binding changed.'
+                        );
+                    }
+                } elseif (
+                    ($lockedContext->provider ?: 'omada') !== 'omada' ||
+                    ! $lockedContext->ap_mac ||
+                    ! $lockedContext->ssid_name ||
+                    $lockedContext->radio_id === null ||
+                    trim((string) $lockedContext->radio_id) === '' ||
+                    ! $lockedContext->controller_site_id ||
+                    ! $lockedContext->redirect_url
+                ) {
+                    throw new InvalidArgumentException(
+                        'Omada portal context is incomplete or invalid.'
                     );
                 }
 
@@ -233,11 +289,16 @@ class VoucherController extends Controller
                     'last_error' => null,
                 ]);
 
-                // Queue Omada authorization only after internal voucher validation succeeds.
-                $command = $networkCommandService->authorizeClient(
-                    $integration,
-                    $wifiSession
-                );
+                // Provision MikroTik HotSpot credentials or authorize through Omada.
+                $command = $integration->provider === 'mikrotik'
+                    ? $networkCommandService->provisionHotspotUser(
+                        $integration,
+                        $wifiSession
+                    )
+                    : $networkCommandService->authorizeClient(
+                        $integration,
+                        $wifiSession
+                    );
 
                 return [
                     'subscription' => $subscription,

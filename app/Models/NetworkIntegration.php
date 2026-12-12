@@ -20,6 +20,7 @@ class NetworkIntegration extends Model
         'last_connected_at',
         'last_error',
         'settings',
+        'router_device_id',
     ];
 
     protected function casts(): array
@@ -44,4 +45,10 @@ class NetworkIntegration extends Model
     {
         return $this->hasMany(NetworkCommand::class);
     }
+
+    // Router Device Id
+    public function routerDevice(): BelongsTo
+{
+    return $this->belongsTo(Device::class, 'router_device_id');
+}
 }

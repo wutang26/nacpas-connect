@@ -477,6 +477,40 @@ class NetworkCommandProcessorTest extends TestCase
         });
     }
 
+    // MIKROTIK TEST
+    public function test_mikrotik_command_is_never_executed_by_omada_queue_processor(): void
+{
+    $fixture = $this->createFixture();
+
+    $fixture['integration']->update([
+        'provider' => 'mikrotik',
+    ]);
+
+    $command = $this->createCommand(
+        $fixture,
+        'authorize_client'
+    );
+
+    $this->mock(NetworkManager::class, function (MockInterface $mock) {
+        $mock->shouldNotReceive('authorizeClient');
+        $mock->shouldNotReceive('disconnectClient');
+    });
+
+    app(NetworkCommandProcessor::class)->process(
+        $command->id,
+        new ProcessNetworkCommand($command->id)
+    );
+
+    $command->refresh();
+
+    $this->assertSame('pending', $command->status);
+    $this->assertSame(0, $command->attempts);
+    $this->assertNull($command->last_attempt_at);
+    $this->assertNull($command->executed_at);
+}
+
+// END OF MIKROTIK TEST
+
     private function createFixture(): array
     {
         $user = User::factory()->create();

@@ -21,6 +21,9 @@ class NetworkCommand extends Model
         'last_attempt_at',
         'executed_at',
         'error_message',
+        'claim_token',
+        'claimed_at',
+        'claim_expires_at',
     ];
 
     protected function casts(): array
@@ -31,6 +34,8 @@ class NetworkCommand extends Model
             'attempts' => 'integer',
             'last_attempt_at' => 'datetime',
             'executed_at' => 'datetime',
+            'claimed_at' => 'datetime',
+            'claim_expires_at' => 'datetime',
         ];
     }
 

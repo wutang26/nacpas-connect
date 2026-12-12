@@ -70,6 +70,7 @@ export default function Index({
     site,
     packages = [],
     contextToken = null,
+    contextProvider = null,
 }) {
     const {
         platformSettings = {},
@@ -89,6 +90,16 @@ export default function Index({
 
     const [selectedPackage, setSelectedPackage] = useState(null);
     const [portalNotifications, setPortalNotifications] = useState([]);
+
+    const [identityStatus, setIdentityStatus] = useState(
+        contextProvider === 'mikrotik' ? 'pending' : 'not_required'
+    );
+
+    const [identityMessage, setIdentityMessage] = useState('');
+
+    const identityReady =
+        contextProvider !== 'mikrotik' ||
+        identityStatus === 'verified';
 
     // Navigation: packages or voucher.
     const [activeSection, setActiveSection] = useState(
@@ -158,6 +169,103 @@ export default function Index({
         }
     }, [flash?.success]);
 
+
+    // Verify MikroTik client identity before enabling portal actions.
+    // Omada does not use this endpoint and keeps its existing flow.
+    useEffect(() => {
+        if (contextProvider !== 'mikrotik' || !contextToken) {
+            setIdentityStatus('not_required');
+            setIdentityMessage('');
+
+            return undefined;
+        }
+
+        let cancelled = false;
+        let finished = false;
+        let inFlight = false;
+
+        setIdentityStatus('pending');
+        setIdentityMessage('');
+
+        const checkIdentity = async () => {
+            if (cancelled || finished || inFlight) {
+                return;
+            }
+
+            inFlight = true;
+
+            try {
+                const response = await fetch(
+                    `/portal/${site.slug}/context/${contextToken}/status`,
+                    {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    }
+                );
+
+                if (cancelled) return;
+
+                if (response.status === 404 || response.status === 410) {
+                    finished = true;
+                    setIdentityStatus('failed');
+                    setIdentityMessage(
+                        'Utambulisho wa kifaa haupatikani. Tafadhali reconnect WiFi.'
+                    );
+
+                    return;
+                }
+
+                if (!response.ok) {
+                    return;
+                }
+
+                const result = await response.json();
+
+                if (cancelled) return;
+
+                if (result.identity_status === 'verified' && result.verified) {
+                    finished = true;
+                    setIdentityStatus('verified');
+                    setIdentityMessage('');
+                } else if (
+                    result.identity_status === 'failed' ||
+                    result.identity_status === 'expired'
+                ) {
+                    finished = true;
+                    setIdentityStatus(result.identity_status);
+                    setIdentityMessage(
+                        result.identity_status === 'expired'
+                            ? 'Muda wa uthibitishaji umeisha. Tafadhali reconnect WiFi.'
+                            : (
+                                result.message ||
+                                'Router imeshindwa kuthibitisha kifaa. Tafadhali reconnect WiFi.'
+                            )
+                    );
+                } else {
+                    setIdentityStatus('pending');
+                }
+            } catch {
+                // A temporary network error must not be treated as success.
+                // Continue polling until verified, failed or expired.
+            } finally {
+                inFlight = false;
+            }
+        };
+
+        checkIdentity();
+
+        const interval = window.setInterval(checkIdentity, 2500);
+
+        return () => {
+            cancelled = true;
+            window.clearInterval(interval);
+        };
+    }, [contextProvider, contextToken, site.slug]);
 
     // Poll subscription expiry notifications while the portal is open.
     useEffect(() => {
@@ -235,7 +343,12 @@ export default function Index({
     const handleCheckout = (event) => {
         event.preventDefault();
 
-        if (!selected || !validPhone || processing) {
+        if (
+            !selected ||
+            !validPhone ||
+            processing ||
+            !identityReady
+        ) {
             return;
         }
 
@@ -261,7 +374,8 @@ export default function Index({
         if (
             !voucherCodeValid ||
             !voucherPhoneValid ||
-            voucherProcessing
+            voucherProcessing ||
+            !identityReady
         ) {
             return;
         }
@@ -396,6 +510,51 @@ export default function Index({
                 )}
 
                 <main className="portal-container">
+
+                    {contextProvider === 'mikrotik' && (
+                        <section
+                            className={`portal-identity-status is-${identityStatus}`}
+                            role={
+                                identityStatus === 'failed' ||
+                                identityStatus === 'expired'
+                                    ? 'alert'
+                                    : 'status'
+                            }
+                            aria-live="polite"
+                        >
+                            <span className="portal-identity-status-icon">
+                                {identityStatus === 'verified'
+                                    ? '✓'
+                                    : identityStatus === 'failed' ||
+                                      identityStatus === 'expired'
+                                        ? '!'
+                                        : '…'}
+                            </span>
+
+                            <div>
+                                <strong>
+                                    {identityStatus === 'verified'
+                                        ? 'Kifaa kimethibitishwa'
+                                        : identityStatus === 'failed'
+                                            ? 'Uthibitishaji umeshindikana'
+                                            : identityStatus === 'expired'
+                                                ? 'Uthibitishaji umeisha muda'
+                                                : 'Tunathibitisha kifaa chako...'}
+                                </strong>
+
+                                <p>
+                                    {identityStatus === 'verified'
+                                        ? 'Sasa unaweza kununua kifurushi au kutumia voucher.'
+                                        : identityMessage ||
+                                          (
+                                              identityStatus === 'pending'
+                                                  ? 'Tafadhali subiri kwa muda mfupi kabla ya kuendelea.'
+                                                  : 'Tafadhali reconnect WiFi ili ujaribu tena.'
+                                          )}
+                                </p>
+                            </div>
+                        </section>
+                    )}
 
                     {/* HERO */}
                     <section className="portal-hero">
@@ -714,7 +873,8 @@ export default function Index({
                                         disabled={
                                             !selected ||
                                             !validPhone ||
-                                            processing
+                                            processing ||
+                                            !identityReady
                                         }
                                     >
                                         {processing
@@ -726,11 +886,12 @@ export default function Index({
 
                                 </form>
 
-                                <p className="demo-notice">
-                                    <strong>Angalizo:</strong> Kwa sasa mfumo
-                                    unatumia checkout ya majaribio. Hakuna fedha
-                                    zitakazokatwa na internet haitawashwa mpaka
-                                    malipo halisi na Omada viunganishwe.
+                                <p className="payment-notice">
+                                    <strong>Angalizo:</strong> Malipo yako
+                                    yatachakatwa kupitia mfumo salama. Baada ya
+                                    malipo kuthibitishwa na kifaa chako
+                                    kuidhinishwa na mtandao, huduma ya intaneti
+                                    itawashwa.
                                 </p>
 
                             </section>
@@ -846,7 +1007,8 @@ export default function Index({
                                     disabled={
                                         !voucherCodeValid ||
                                         !voucherPhoneValid ||
-                                        voucherProcessing
+                                        voucherProcessing ||
+                                        !identityReady
                                     }
                                 >
                                     {voucherProcessing

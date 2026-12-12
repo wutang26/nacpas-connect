@@ -1,0 +1,420 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ProcessNetworkCommand;
+use App\Models\Customer;
+use App\Models\Device;
+use App\Models\NetworkCommand;
+use App\Models\NetworkCredential;
+use App\Models\NetworkIntegration;
+use App\Models\Organization;
+use App\Models\Package;
+use App\Models\Payment;
+use App\Models\Site;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Models\WifiPortalContext;
+use App\Models\WifiSessionCredential;
+use App\Services\Network\DeviceClaimService;
+use App\Services\Network\NetworkCommandService;
+use App\Services\Payments\FastLipaNetworkFulfillment;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use RuntimeException;
+use Tests\TestCase;
+
+class FastLipaNetworkFulfillmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createFixture(string $provider = 'mikrotik'): array
+    {
+        $user = User::factory()->create();
+
+        $organization = Organization::create([
+            'owner_user_id' => $user->id,
+            'name' => 'FastLipa Fulfillment Test Organization',
+            'slug' => 'fastlipa-fulfillment-test-organization',
+            'code' => 'FFT-ORG-001',
+            'timezone' => 'Africa/Dar_es_Salaam',
+            'status' => 'active',
+        ]);
+
+        $site = Site::create([
+            'organization_id' => $organization->id,
+            'created_by' => $user->id,
+            'name' => 'FastLipa Fulfillment Test Site',
+            'code' => 'FFT-SITE-001',
+            'slug' => 'fastlipa-fulfillment-test-site',
+            'status' => 'active',
+        ]);
+
+        $device = Device::create([
+            'site_id' => $site->id,
+            'name' => 'FastLipa Test hEX S',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX S',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $integration = NetworkIntegration::create([
+            'organization_id' => $organization->id,
+            'site_id' => $site->id,
+            'router_device_id' => $provider === 'mikrotik' ? $device->id : null,
+            'provider' => $provider,
+            'name' => 'FastLipa Test ' . ucfirst($provider),
+            'controller_url' => 'https://controller.example.test',
+            'controller_site_id' => $provider === 'omada'
+                ? 'omada-test-site'
+                : null,
+            'status' => 'active',
+            'settings' => $provider === 'omada'
+                ? ['controller_id' => 'test-controller-id']
+                : [
+                    'transport' => 'https',
+                    'authentication' => 'bearer_token',
+                ],
+        ]);
+
+        $customer = Customer::create([
+            'site_id' => $site->id,
+            'name' => 'FastLipa Test Customer',
+            'phone' => '255700000099',
+            'status' => 'active',
+        ]);
+
+        $package = Package::create([
+            'site_id' => $site->id,
+            'name' => 'FastLipa Test Package',
+            'description' => 'Automated fulfillment test',
+            'price' => 500,
+            'currency' => 'TZS',
+            'duration_minutes' => 60,
+            'download_speed_kbps' => 5000,
+            'upload_speed_kbps' => 2000,
+            'device_limit' => 1,
+            'is_active' => true,
+        ]);
+
+        $subscription = Subscription::create([
+            'site_id' => $site->id,
+            'customer_id' => $customer->id,
+            'package_id' => $package->id,
+            'reference' => 'FFT-SUB-' . uniqid(),
+            'package_name' => $package->name,
+            'amount' => 500,
+            'duration_minutes' => 60,
+            'package_snapshot' => [
+                'package_id' => $package->id,
+                'name' => $package->name,
+                'device_limit' => 1,
+                'duration_minutes' => 60,
+                'download_speed_kbps' => 5000,
+                'upload_speed_kbps' => 2000,
+            ],
+            'status' => 'active',
+            'starts_at' => now(),
+            'expires_at' => now()->addHour(),
+            'activated_at' => now(),
+        ]);
+
+        $payment = Payment::create([
+            'subscription_id' => $subscription->id,
+            'customer_id' => $customer->id,
+            'provider' => 'fastlipa',
+            'provider_reference' => 'FFT-PROVIDER-' . uniqid(),
+            'internal_reference' => 'FFT-PAY-' . uniqid(),
+            'phone' => $customer->phone,
+            'amount' => 500,
+            'currency' => 'TZS',
+            'status' => 'successful',
+            'paid_at' => now(),
+            'metadata' => [
+                'verified_by_fastlipa' => true,
+            ],
+        ]);
+
+        $context = WifiPortalContext::create([
+            'context_token' => (string) str()->uuid(),
+            'session_hash' => hash('sha256', 'fastlipa-test-session'),
+            'site_id' => $site->id,
+            'payment_id' => $payment->id,
+            'subscription_id' => $subscription->id,
+            'provider' => $provider,
+            'network_integration_id' => $integration->id,
+            'device_id' => $provider === 'mikrotik' ? $device->id : null,
+            'identity_verified_at' => $provider === 'mikrotik' ? now() : null,
+            'client_mac' => 'AA:BB:CC:DD:EE:91',
+            'client_ip' => '192.168.10.191',
+            'ap_mac' => $provider === 'omada' ? 'AA:BB:CC:DD:EE:92' : null,
+            'ssid_name' => $provider === 'omada' ? 'NACPASI CONNECT' : null,
+            'radio_id' => $provider === 'omada' ? '0' : null,
+            'controller_site_id' => $provider === 'omada' ? 'omada-test-site' : null,
+            'redirect_url' => $provider === 'omada'
+                ? 'https://portal.example.test/return'
+                : null,
+            'context_status' => 'attached',
+            'authorization_status' => 'not_started',
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        if ($provider === 'omada') {
+            NetworkCredential::create([
+                'site_id' => $site->id,
+                'provider' => 'omada',
+                'credential_type' => 'hotspot_operator',
+                'username' => 'test-hotspot-operator',
+                'secret' => 'test-only-secret',
+                'status' => 'active',
+            ]);
+        }
+
+        return compact(
+            'user',
+            'organization',
+            'site',
+            'device',
+            'integration',
+            'customer',
+            'package',
+            'subscription',
+            'payment',
+            'context'
+        );
+    }
+
+    public function test_mikrotik_fulfillment_creates_pending_command_without_dispatching_omada_job(): void
+    {
+        Queue::fake();
+
+        $fixture = $this->createFixture('mikrotik');
+
+        $result = app(FastLipaNetworkFulfillment::class)
+            ->fulfill($fixture['payment']);
+
+        $this->assertTrue($result['success']);
+        $this->assertSame('queued', $result['status']);
+        $this->assertSame('pending', $result['network_command_status']);
+
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $fixture['context']->id,
+            'authorization_status' => 'queued',
+            'context_status' => 'attached',
+        ]);
+
+        $command = NetworkCommand::query()
+            ->where('wifi_session_id', $result['wifi_session_id'])
+            ->where('command_type', 'provision_hotspot_user')
+            ->firstOrFail();
+
+        $credential = WifiSessionCredential::query()
+            ->where('wifi_session_id', $result['wifi_session_id'])
+            ->firstOrFail();
+
+        $this->assertSame('pending', $credential->status);
+        $this->assertSame($fixture['integration']->id, $credential->network_integration_id);
+        $this->assertSame($fixture['site']->id, $credential->site_id);
+        $this->assertSame($fixture['context']->session_hash, $credential->browser_session_hash);
+
+        $payload = $command->payload;
+
+        $this->assertSame($credential->id, $payload['credential_id']);
+        $this->assertSame($credential->username, $payload['username']);
+        $this->assertSame('AA:BB:CC:DD:EE:91', $payload['client_mac']);
+        $this->assertSame('192.168.10.191', $payload['client_ip']);
+        $this->assertArrayNotHasKey('password', $payload);
+
+        $this->assertNull($credential->password);
+
+        $storedPassword = \Illuminate\Support\Facades\DB::table('wifi_session_credentials')
+            ->where('id', $credential->id)
+            ->value('password');
+
+        $this->assertNull($storedPassword);
+        $this->assertArrayNotHasKey('password', $payload);
+
+        $this->assertSame($fixture['integration']->id, $command->network_integration_id);
+        $this->assertSame('pending', $command->status);
+        $this->assertSame('AA:BB:CC:DD:EE:91', $command->target_mac);
+
+        Queue::assertNothingPushed();
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $fixture['payment']->id,
+            'status' => 'successful',
+        ]);
+    }
+
+    public function test_mikrotik_fulfillment_rejects_unverified_client_identity(): void
+    {
+        Queue::fake();
+
+        $fixture = $this->createFixture('mikrotik');
+
+        $fixture['context']->update([
+            'identity_verified_at' => null,
+        ]);
+
+        $result = app(FastLipaNetworkFulfillment::class)
+            ->fulfill($fixture['payment']);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('mikrotik_identity_not_verified', $result['status']);
+
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $fixture['context']->id,
+            'authorization_status' => 'failed',
+        ]);
+
+        $this->assertDatabaseCount('wifi_sessions', 0);
+        $this->assertDatabaseCount('network_commands', 0);
+        Queue::assertNothingPushed();
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $fixture['payment']->id,
+            'status' => 'successful',
+        ]);
+    }
+
+    public function test_mikrotik_fulfillment_rejects_router_device_binding_mismatch(): void
+    {
+        Queue::fake();
+
+        $fixture = $this->createFixture('mikrotik');
+
+        $otherDevice = Device::create([
+            'site_id' => $fixture['site']->id,
+            'name' => 'Different Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $fixture['integration']->update([
+            'router_device_id' => $otherDevice->id,
+        ]);
+
+        $result = app(FastLipaNetworkFulfillment::class)
+            ->fulfill($fixture['payment']);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('mikrotik_identity_not_verified', $result['status']);
+
+        $this->assertDatabaseCount('wifi_sessions', 0);
+        $this->assertDatabaseCount('network_commands', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_duplicate_fastlipa_callback_does_not_create_a_second_mikrotik_command(): void
+    {
+        Queue::fake();
+
+        $fixture = $this->createFixture('mikrotik');
+
+        $service = app(FastLipaNetworkFulfillment::class);
+
+        $first = $service->fulfill($fixture['payment']);
+        $second = $service->fulfill($fixture['payment']->fresh());
+
+        $this->assertTrue($first['success']);
+        $this->assertSame('queued', $first['status']);
+        $this->assertTrue($second['success']);
+        $this->assertSame('queued', $second['status']);
+
+        $this->assertDatabaseCount('wifi_sessions', 1);
+        $this->assertDatabaseCount('network_commands', 1);
+        $this->assertDatabaseCount('wifi_session_credentials', 1);
+        $this->assertDatabaseHas('network_commands', [
+            'wifi_session_id' => $first['wifi_session_id'],
+            'command_type' => 'provision_hotspot_user',
+            'status' => 'pending',
+        ]);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_omada_fulfillment_still_dispatches_existing_queue_job(): void
+    {
+        Queue::fake();
+
+        $fixture = $this->createFixture('omada');
+
+        $result = app(FastLipaNetworkFulfillment::class)
+            ->fulfill($fixture['payment']);
+
+        $this->assertTrue($result['success']);
+        $this->assertSame('queued', $result['status']);
+        $this->assertSame('pending', $result['network_command_status']);
+
+        $this->assertDatabaseHas('network_commands', [
+            'network_integration_id' => $fixture['integration']->id,
+            'command_type' => 'authorize_client',
+            'status' => 'pending',
+        ]);
+
+        Queue::assertPushed(ProcessNetworkCommand::class);
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $fixture['payment']->id,
+            'status' => 'successful',
+        ]);
+    }
+
+    public function test_network_command_failure_does_not_change_verified_payment_status(): void
+    {
+        $fixture = $this->createFixture('mikrotik');
+
+        $networkCommandService = $this->mock(NetworkCommandService::class);
+
+        $networkCommandService
+            ->shouldReceive('provisionHotspotUser')
+            ->once()
+            ->andThrow(new RuntimeException('Simulated router command persistence failure.'));
+
+        $result = app(FastLipaNetworkFulfillment::class)
+            ->fulfill($fixture['payment']);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('network_fulfillment_error', $result['status']);
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $fixture['payment']->id,
+            'status' => 'successful',
+        ]);
+
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $fixture['context']->id,
+            'authorization_status' => 'failed',
+        ]);
+
+        $this->assertDatabaseCount('wifi_sessions', 0);
+    }
+
+    public function test_already_queued_context_is_idempotent(): void
+    {
+        $fixture = $this->createFixture('mikrotik');
+
+        $fixture['context']->update([
+            'authorization_status' => 'queued',
+        ]);
+
+        $this->mock(DeviceClaimService::class)
+            ->shouldNotReceive('claimForVerifiedPayment');
+
+        $this->mock(NetworkCommandService::class)
+            ->shouldNotReceive('authorizeClient')
+            ->shouldNotReceive('provisionHotspotUser');
+
+        $result = app(FastLipaNetworkFulfillment::class)
+            ->fulfill($fixture['payment']);
+
+        $this->assertTrue($result['success']);
+        $this->assertSame('queued', $result['status']);
+        $this->assertNull($result['wifi_session_id']);
+        $this->assertDatabaseCount('wifi_sessions', 0);
+        $this->assertDatabaseCount('network_commands', 0);
+    }
+}

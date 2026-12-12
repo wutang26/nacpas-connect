@@ -15,14 +15,15 @@ function formatDate(value) {
     return date.toLocaleString();
 }
 
-function StatusBadge({ status }) {
+function StatusBadge({ status, provider }) {
     const normalized = String(status || 'pending').toLowerCase();
+    const isMikrotik = provider === 'mikrotik';
 
     const labels = {
-        active: 'Previously authenticated',
-        pending: 'Not tested',
+        active: isMikrotik ? 'Router connected' : 'Previously authenticated',
+        pending: isMikrotik ? 'Awaiting heartbeat' : 'Not tested',
         inactive: 'Inactive',
-        error: 'Authentication error',
+        error: isMikrotik ? 'Router connection error' : 'Authentication error',
     };
 
     return (
@@ -44,25 +45,33 @@ function FormField({
     required = false,
     help,
 }) {
+    const id = `nc-${name}`;
+
     return (
         <div className="nc-form-field">
-            <label htmlFor={`nc-${name}`}>
+            <label htmlFor={id}>
                 {label}
                 {required && <span className="nc-required"> *</span>}
             </label>
 
             <input
-                id={`nc-${name}`}
+                id={id}
                 type={type}
                 value={value ?? ''}
                 onChange={(event) => onChange(event.target.value)}
                 placeholder={placeholder}
                 autoComplete="off"
+                required={required}
+                aria-invalid={Boolean(error)}
             />
 
             {help && <small className="nc-field-help">{help}</small>}
 
-            {error && <small className="nc-field-error">{error}</small>}
+            {error && (
+                <small className="nc-field-error" role="alert">
+                    {error}
+                </small>
+            )}
         </div>
     );
 }
@@ -81,15 +90,12 @@ function OmadaSettingsForm({ integration }) {
     const submit = (event) => {
         event.preventDefault();
 
-        form.put(
-            `/network-connections/${integration.id}/settings`,
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    form.setData('hotspot_password', '');
-                },
-            }
-        );
+        form.put(`/network-connections/${integration.id}/settings`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.setData('hotspot_password', '');
+            },
+        });
     };
 
     return (
@@ -207,6 +213,213 @@ function OmadaSettingsForm({ integration }) {
     );
 }
 
+function MikroTikRegistrationForm({ sites }) {
+    const form = useForm({
+        site_id: '',
+        name: 'NACPASI MikroTik Router',
+        model: 'hEX S E60iUGS',
+        mac_address: '',
+        serial_number: '',
+    });
+
+    const submit = (event) => {
+        event.preventDefault();
+
+        form.post('/network-connections/mikrotik', {
+            preserveScroll: true,
+            onSuccess: () => form.reset(),
+        });
+    };
+
+    if (!sites.length) {
+        return (
+            <section className="nc-settings-section">
+                <div className="nc-settings-heading">
+                    <div>
+                        <h3>MikroTik Router Registration</h3>
+                        <p>
+                            No sites are currently available to your account
+                            for router registration.
+                        </p>
+                    </div>
+                </div>
+            </section>
+        );
+    }
+
+    return (
+        <section className="nc-settings-section">
+            <div className="nc-settings-heading">
+                <div>
+                    <h3>Register MikroTik Router</h3>
+                    <p>
+                        Register a router under a NACPASI site and generate
+                        its API credential.
+                    </p>
+                </div>
+
+                <span className="nc-settings-lock">MIKROTIK</span>
+            </div>
+
+            <form onSubmit={submit}>
+                <div className="nc-form-grid">
+                    <div className="nc-form-field">
+                        <label htmlFor="mikrotik-site">
+                            NACPASI Site <span className="nc-required">*</span>
+                        </label>
+
+                        <select
+                            id="mikrotik-site"
+                            value={form.data.site_id}
+                            onChange={(event) =>
+                                form.setData('site_id', event.target.value)
+                            }
+                            required
+                            aria-invalid={Boolean(form.errors.site_id)}
+                        >
+                            <option value="">Select site</option>
+
+                            {sites.map((site) => (
+                                <option key={site.id} value={site.id}>
+                                    {site.name}
+                                </option>
+                            ))}
+                        </select>
+
+                        {form.errors.site_id && (
+                            <small className="nc-field-error" role="alert">
+                                {form.errors.site_id}
+                            </small>
+                        )}
+                    </div>
+
+                    <FormField
+                        label="Router Name"
+                        name="mikrotik-name"
+                        value={form.data.name}
+                        onChange={(value) => form.setData('name', value)}
+                        error={form.errors.name}
+                        required
+                    />
+
+                    <FormField
+                        label="Router Model"
+                        name="mikrotik-model"
+                        value={form.data.model}
+                        onChange={(value) => form.setData('model', value)}
+                        error={form.errors.model}
+                        required
+                    />
+
+                    <FormField
+                        label="Router MAC Address"
+                        name="mikrotik-mac"
+                        value={form.data.mac_address}
+                        onChange={(value) => form.setData('mac_address', value)}
+                        error={form.errors.mac_address}
+                        placeholder="AA:BB:CC:DD:EE:FF"
+                        help="Optional. Enter the router MAC address if already known."
+                    />
+
+                    <FormField
+                        label="Serial Number"
+                        name="mikrotik-serial"
+                        value={form.data.serial_number}
+                        onChange={(value) => form.setData('serial_number', value)}
+                        error={form.errors.serial_number}
+                        help="Optional."
+                    />
+                </div>
+
+                <div className="nc-settings-footer">
+                    <p>
+                        A unique API token will be generated after successful
+                        registration. It will only be displayed once.
+                    </p>
+
+                    <button
+                        type="submit"
+                        className="nc-save-button"
+                        disabled={form.processing}
+                    >
+                        {form.processing ? (
+                            <>
+                                <span className="nc-spinner" />
+                                Registering Router...
+                            </>
+                        ) : (
+                            'Register MikroTik Router'
+                        )}
+                    </button>
+                </div>
+            </form>
+        </section>
+    );
+}
+
+function Capability({ available = false, title, description }) {
+    return (
+        <div className="nc-capability">
+            <span
+                className={`nc-capability-indicator ${
+                    available ? 'available' : 'unavailable'
+                }`}
+            />
+
+            <div>
+                <strong>{title}</strong>
+                <small>{description}</small>
+            </div>
+        </div>
+    );
+}
+
+function MikroTikRouterInformation({ integration }) {
+    const device = integration.router_device || null;
+
+    const details = [
+        {
+            label: 'Router Name',
+            value: device?.name || integration.name,
+        },
+        {
+            label: 'Router Model',
+            value: device?.model || 'Not recorded',
+        },
+        {
+            label: 'Router MAC Address',
+            value: device?.mac_address || 'Not recorded',
+        },
+        {
+            label: 'Router IP Address',
+            value: device?.ip_address || 'Not reported',
+        },
+        {
+            label: 'Router Device Status',
+            value: device?.status || 'offline',
+        },
+        {
+            label: 'Last Heartbeat',
+            value: formatDate(device?.last_seen_at),
+        },
+        {
+            label: 'Last Server Connection',
+            value: formatDate(integration.last_connected_at),
+        },
+    ];
+
+    return (
+        <div className="nc-information-grid">
+            {details.map((item) => (
+                <div className="nc-information" key={item.label}>
+                    <span>{item.label}</span>
+                    <strong>{item.value}</strong>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 function IntegrationCard({
     integration,
     lastTest,
@@ -215,6 +428,7 @@ function IntegrationCard({
     canManageCredentials,
 }) {
     const isOmada = integration.provider === 'omada';
+    const isMikrotik = integration.provider === 'mikrotik';
 
     const testResult =
         lastTest?.integration_id === integration.id
@@ -226,12 +440,16 @@ function IntegrationCard({
             <div className="nc-card-top">
                 <div className="nc-provider">
                     <div className="nc-provider-logo">
-                        {isOmada ? 'O' : 'N'}
+                        {isOmada ? 'O' : isMikrotik ? 'M' : 'N'}
                     </div>
 
                     <div>
                         <span className="nc-eyebrow">
-                            {integration.provider.toUpperCase()} CONTROLLER
+                            {isMikrotik
+                                ? 'MIKROTIK ROUTER'
+                                : isOmada
+                                    ? 'OMADA CONTROLLER'
+                                    : `${String(integration.provider || 'network').toUpperCase()} INTEGRATION`}
                         </span>
 
                         <h2>{integration.name}</h2>
@@ -244,163 +462,190 @@ function IntegrationCard({
                     </div>
                 </div>
 
-                <StatusBadge status={integration.status} />
+                <StatusBadge
+                    status={integration.status}
+                    provider={integration.provider}
+                />
             </div>
 
             <div className="nc-card-divider" />
 
-            <div className="nc-information-grid">
-                <div className="nc-information">
-                    <span>Controller API URL</span>
-                    <strong className="nc-url">
-                        {integration.controller_url}
-                    </strong>
-                </div>
+            {isMikrotik ? (
+                <MikroTikRouterInformation integration={integration} />
+            ) : (
+                <div className="nc-information-grid">
+                    <div className="nc-information">
+                        <span>Controller API URL</span>
+                        <strong className="nc-url">
+                            {integration.controller_url || 'Not configured'}
+                        </strong>
+                    </div>
 
-                <div className="nc-information">
-                    <span>Configured Version</span>
-                    <strong>
-                        {integration.controller_version || 'Not configured'}
-                    </strong>
-                </div>
+                    <div className="nc-information">
+                        <span>Configured Version</span>
+                        <strong>
+                            {integration.controller_version || 'Not configured'}
+                        </strong>
+                    </div>
 
-                <div className="nc-information">
-                    <span>NACPASI Site</span>
-                    <strong>
-                        {integration.site?.name || 'Not assigned'}
-                    </strong>
-                </div>
+                    <div className="nc-information">
+                        <span>NACPASI Site</span>
+                        <strong>
+                            {integration.site?.name || 'Not assigned'}
+                        </strong>
+                    </div>
 
-                <div className="nc-information">
-                    <span>Omada Controller Site ID</span>
-                    <strong>
-                        {integration.controller_site_id || 'Not mapped'}
-                    </strong>
-                </div>
+                    <div className="nc-information">
+                        <span>Omada Controller Site ID</span>
+                        <strong>
+                            {integration.controller_site_id || 'Not mapped'}
+                        </strong>
+                    </div>
 
-                <div className="nc-information">
-                    <span>Controller ID Configuration</span>
-                    <strong>
-                        {integration.controller_id_configured
-                            ? 'Configured'
-                            : 'Missing'}
-                    </strong>
-                </div>
+                    <div className="nc-information">
+                        <span>Controller ID Configuration</span>
+                        <strong>
+                            {integration.controller_id_configured
+                                ? 'Configured'
+                                : 'Missing'}
+                        </strong>
+                    </div>
 
-                <div className="nc-information">
-                    <span>Last Successful Authentication</span>
-                    <strong>
-                        {formatDate(integration.last_connected_at)}
-                    </strong>
+                    <div className="nc-information">
+                        <span>Last Successful Authentication</span>
+                        <strong>
+                            {formatDate(integration.last_connected_at)}
+                        </strong>
+                    </div>
                 </div>
-            </div>
+            )}
 
-            {canManageCredentials && isOmada && (
+            {isOmada && canManageCredentials && (
                 <OmadaSettingsForm integration={integration} />
             )}
 
-            <div className="nc-test-section">
-                <div className="nc-test-heading">
-                    <div>
-                        <h3>API Authentication Test</h3>
-                        <p>
-                            Sends a fresh login request to the controller API.
-                        </p>
-                    </div>
-
-                    <button
-                        type="button"
-                        className="nc-test-button"
-                        onClick={() => onTest(integration.id)}
-                        disabled={testing}
-                    >
-                        {testing ? (
-                            <>
-                                <span className="nc-spinner" />
-                                Testing...
-                            </>
-                        ) : (
-                            <>
-                                <span>↻</span>
-                                Test Connection
-                            </>
-                        )}
-                    </button>
-                </div>
-
-                {testResult && (
-                    <div className={`nc-test-result ${
-                        testResult.success ? 'success' : 'failure'
-                    }`}>
-                        <div className="nc-result-icon">
-                            {testResult.success ? '✓' : '!'}
+            {isOmada && (
+                <div className="nc-test-section">
+                    <div className="nc-test-heading">
+                        <div>
+                            <h3>API Authentication Test</h3>
+                            <p>
+                                Sends a fresh login request to the Omada
+                                controller API.
+                            </p>
                         </div>
 
-                        <div className="nc-result-content">
-                            <strong>
-                                {testResult.success
-                                    ? 'Authentication Successful'
-                                    : 'Authentication Failed'}
-                            </strong>
+                        <button
+                            type="button"
+                            className="nc-test-button"
+                            onClick={() => onTest(integration.id)}
+                            disabled={testing}
+                        >
+                            {testing ? (
+                                <>
+                                    <span className="nc-spinner" />
+                                    Testing...
+                                </>
+                            ) : (
+                                <>
+                                    <span>↻</span>
+                                    Test Connection
+                                </>
+                            )}
+                        </button>
+                    </div>
 
-                            <p>{testResult.message}</p>
+                    {testResult && (
+                        <div
+                            className={`nc-test-result ${
+                                testResult.success ? 'success' : 'failure'
+                            }`}
+                        >
+                            <div className="nc-result-icon">
+                                {testResult.success ? '✓' : '!'}
+                            </div>
 
-                            <div className="nc-result-meta">
-                                <span>
-                                    Response time: {testResult.latency_ms} ms
-                                </span>
+                            <div className="nc-result-content">
+                                <strong>
+                                    {testResult.success
+                                        ? 'Authentication Successful'
+                                        : 'Authentication Failed'}
+                                </strong>
 
-                                <span>
-                                    Tested: {formatDate(testResult.tested_at)}
-                                </span>
+                                <p>{testResult.message}</p>
+
+                                <div className="nc-result-meta">
+                                    <span>
+                                        Response time: {testResult.latency_ms} ms
+                                    </span>
+
+                                    <span>
+                                        Tested: {formatDate(testResult.tested_at)}
+                                    </span>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                )}
+                    )}
 
-                {!testResult && integration.last_error && (
-                    <div className="nc-previous-error">
-                        <strong>Last recorded error</strong>
-                        <p>{integration.last_error}</p>
-                    </div>
-                )}
-            </div>
+                    {!testResult && integration.last_error && (
+                        <div className="nc-previous-error">
+                            <strong>Last recorded error</strong>
+                            <p>{integration.last_error}</p>
+                        </div>
+                    )}
+                </div>
+            )}
 
             <div className="nc-capability-section">
                 <h3>Integration Capabilities</h3>
 
                 <div className="nc-capability-grid">
-                    <div className="nc-capability">
-                        <span className="nc-capability-indicator available" />
-                        <div>
-                            <strong>API Login</strong>
-                            <small>Authentication test available</small>
-                        </div>
-                    </div>
+                    {isMikrotik ? (
+                        <>
+                            <Capability
+                                title="Router Heartbeat"
+                                description="Reports router connectivity to NACPASI"
+                            />
 
-                    <div className="nc-capability">
-                        <span className="nc-capability-indicator unavailable" />
-                        <div>
-                            <strong>Client Authorization</strong>
-                            <small>Not implemented yet</small>
-                        </div>
-                    </div>
+                            <Capability
+                                title="Command Polling"
+                                description="Router retrieves pending commands"
+                            />
 
-                    <div className="nc-capability">
-                        <span className="nc-capability-indicator unavailable" />
-                        <div>
-                            <strong>Client Disconnection</strong>
-                            <small>Not implemented yet</small>
-                        </div>
-                    </div>
+                            <Capability
+                                title="Client Authorization"
+                                description="Router executes and acknowledges access"
+                            />
 
-                    <div className="nc-capability">
-                        <span className="nc-capability-indicator unavailable" />
-                        <div>
-                            <strong>Live Device Discovery</strong>
-                            <small>Not implemented yet</small>
-                        </div>
-                    </div>
+                            <Capability
+                                title="Session Disconnection"
+                                description="Router enforces session expiry"
+                            />
+                        </>
+                    ) : (
+                        <>
+                            <Capability
+                                available
+                                title="API Login"
+                                description="Omada authentication test available"
+                            />
+
+                            <Capability
+                                title="Client Authorization"
+                                description="Requires verified provider execution"
+                            />
+
+                            <Capability
+                                title="Client Disconnection"
+                                description="Requires verified disconnect support"
+                            />
+
+                            <Capability
+                                title="Live Device Discovery"
+                                description="Controller dependent"
+                            />
+                        </>
+                    )}
                 </div>
             </div>
         </section>
@@ -410,12 +655,18 @@ function IntegrationCard({
 export default function Index({
     integrations = [],
     canManageCredentials = false,
+    canManageDevices = false,
+    availableSites = [],
     records = {},
 }) {
     const { flash = {} } = usePage().props;
+
     const [testingId, setTestingId] = useState(null);
+    const [tokenCopied, setTokenCopied] = useState(false);
+    const [copyError, setCopyError] = useState('');
 
     const lastTest = flash.connection_test || null;
+    const routerToken = flash.mikrotik_router_token || null;
 
     const testConnection = (integrationId) => {
         if (testingId !== null) return;
@@ -430,6 +681,25 @@ export default function Index({
                 onFinish: () => setTestingId(null),
             }
         );
+    };
+
+    const copyRouterToken = async () => {
+        if (!routerToken) return;
+
+        try {
+            if (!navigator.clipboard?.writeText) {
+                throw new Error('Clipboard API unavailable');
+            }
+
+            await navigator.clipboard.writeText(routerToken);
+            setTokenCopied(true);
+            setCopyError('');
+        } catch {
+            setTokenCopied(false);
+            setCopyError(
+                'Automatic copy failed. Select the token field and copy it manually.'
+            );
+        }
     };
 
     const successfulTests = lastTest?.success ? 1 : 0;
@@ -454,8 +724,8 @@ export default function Index({
                         <h1>Network Connection Monitor</h1>
 
                         <p>
-                            Monitor the connection and API authentication
-                            between NACPASI and external network controllers.
+                            Monitor NACPASI network integrations, router
+                            connectivity and external controller authentication.
                         </p>
                     </div>
 
@@ -466,28 +736,87 @@ export default function Index({
                     <span className="nc-notice-icon">ⓘ</span>
 
                     <p>
-                        <strong>Important:</strong> A successful API login
-                        confirms authentication only. It does not prove that
-                        access points or switches are online, nor that remote
-                        network commands are working.
+                        <strong>Important:</strong> Omada uses controller API
+                        authentication. MikroTik uses router-initiated
+                        communication with NACPASI. A registered MikroTik
+                        router is not considered online until a valid heartbeat
+                        is received.
                     </p>
                 </div>
 
                 {flash.success && (
-                    <div className="nc-flash-success">
+                    <div className="nc-flash-success" role="status">
                         {flash.success}
                     </div>
+                )}
+
+                {flash.error && (
+                    <div className="nc-previous-error" role="alert">
+                        {flash.error}
+                    </div>
+                )}
+
+                {canManageDevices && (
+                    <MikroTikRegistrationForm sites={availableSites} />
+                )}
+
+                {routerToken && (
+                    <section className="nc-settings-section">
+                        <div className="nc-settings-heading">
+                            <div>
+                                <h3>MikroTik API Token</h3>
+                                <p>
+                                    This token is displayed once. Copy and
+                                    store it securely before leaving this page.
+                                </p>
+                            </div>
+
+                            <span className="nc-settings-lock">
+                                ONE-TIME SECRET
+                            </span>
+                        </div>
+
+                        <textarea
+                            className="nc-token-field"
+                            readOnly
+                            rows={3}
+                            value={routerToken}
+                            onFocus={(event) => event.target.select()}
+                            aria-label="MikroTik API token"
+                        />
+
+                        <div className="nc-settings-footer">
+                            <p>
+                                Never share this token publicly. It is used
+                                to authenticate your router with NACPASI.
+                            </p>
+
+                            <button
+                                type="button"
+                                className="nc-save-button"
+                                onClick={copyRouterToken}
+                            >
+                                {tokenCopied ? 'Token Copied' : 'Copy Router Token'}
+                            </button>
+                        </div>
+
+                        {copyError && (
+                            <small className="nc-field-error" role="alert">
+                                {copyError}
+                            </small>
+                        )}
+                    </section>
                 )}
 
                 <div className="nc-summary">
                     <div className="nc-summary-card">
                         <span>Configured Integrations</span>
                         <strong>{integrations.length}</strong>
-                        <small>Controllers registered in NACPASI</small>
+                        <small>Network integrations registered in NACPASI</small>
                     </div>
 
                     <div className="nc-summary-card">
-                        <span>Successful Latest Test</span>
+                        <span>Successful Latest Omada Test</span>
                         <strong>{successfulTests}</strong>
                         <small>
                             {lastTest
@@ -499,18 +828,19 @@ export default function Index({
                     <div className="nc-summary-card">
                         <span>Management Providers</span>
                         <strong>
-                            {new Set(integrations.map((item) => item.provider)).size}
+                            {new Set(
+                                integrations.map((item) => item.provider)
+                            ).size}
                         </strong>
-                        <small>Distinct controller providers</small>
+                        <small>Distinct network providers</small>
                     </div>
                 </div>
 
                 <div className="nc-section-heading">
                     <div>
-                        <h2>Registered Controllers</h2>
+                        <h2>Registered Network Integrations</h2>
                         <p>
-                            Select a controller to perform a fresh
-                            authentication test.
+                            Monitor your Omada controllers and MikroTik routers.
                         </p>
                     </div>
 
@@ -522,10 +852,10 @@ export default function Index({
                 {integrations.length === 0 ? (
                     <div className="nc-empty">
                         <div>⌁</div>
-                        <h3>No network controllers registered</h3>
+                        <h3>No network integrations registered</h3>
                         <p>
-                            Network controller integrations will appear here
-                            after they are configured for a site.
+                            Network integrations will appear here after
+                            they are configured for a site.
                         </p>
                     </div>
                 ) : (
@@ -548,9 +878,9 @@ export default function Index({
                 <div className="nc-footer-note">
                     <strong>Security</strong>
                     <p>
-                        Controller credentials, API tokens and session cookies
-                        are handled on the server. They are never displayed
-                        on this page.
+                        Controller credentials, router API tokens and session
+                        cookies are handled on the server. Secrets must never
+                        be included in integration records or frontend props.
                     </p>
                 </div>
             </div>

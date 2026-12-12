@@ -167,9 +167,9 @@ class DeviceClaimServiceTest extends TestCase
         );
     }
 
-    public function test_it_allows_multiple_devices_up_to_the_snapshot_limit(): void
+    public function test_it_rejects_a_second_device_even_when_snapshot_limit_is_two(): void
     {
-        $fixture = $this->createFixture(deviceLimit: 2);
+        $this->createFixture(deviceLimit: 2);
 
         $service = app(DeviceClaimService::class);
 
@@ -178,13 +178,22 @@ class DeviceClaimServiceTest extends TestCase
             'AA:BB:CC:DD:EE:09'
         );
 
-        $second = $service->claim(
-            self::ACCESS_TOKEN,
-            'AA:BB:CC:DD:EE:10'
-        );
+        try {
+            $service->claim(
+                self::ACCESS_TOKEN,
+                'AA:BB:CC:DD:EE:10'
+            );
 
-        $this->assertNotSame($first->id, $second->id);
-        $this->assertDatabaseCount('wifi_sessions', 2);
+            $this->fail('A second physical device must not use the same subscription.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'The subscription has reached its device limit.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseCount('wifi_sessions', 1);
+        $this->assertSame('AA:BB:CC:DD:EE:09', $first->client_mac);
     }
 
     public function test_it_rejects_invalid_mac_addresses(): void
@@ -263,6 +272,31 @@ class DeviceClaimServiceTest extends TestCase
         $this->assertDatabaseCount('wifi_sessions', 1);
     }
 
+    public function test_fastlipa_claim_rejects_a_second_device_when_snapshot_limit_is_two(): void
+    {
+        $fixture = $this->createFixture(deviceLimit: 2);
+        $fixture['payment']->update(['provider' => 'fastlipa']);
+
+        $service = app(DeviceClaimService::class);
+
+        $service->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:24'
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'The subscription has reached its device limit.'
+        );
+
+        $service->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:25'
+        );
+    }
+
     public function test_fastlipa_claim_rejects_unconfirmed_payment(): void
     {
         $fixture = $this->createFixture();
@@ -299,6 +333,101 @@ class DeviceClaimServiceTest extends TestCase
             $fixture['subscription'],
             'AA:BB:CC:DD:EE:23'
         );
+    }
+
+    public function test_it_creates_a_new_session_when_previous_session_was_disconnected(): void
+    {
+        $fixture = $this->createFixture();
+
+        $previousSession = WifiSession::create([
+            'site_id' => $fixture['site']->id,
+            'subscription_id' => $fixture['subscription']->id,
+            'customer_id' => $fixture['customer']->id,
+            'client_mac' => 'AA:BB:CC:DD:EE:41',
+            'client_ip' => '192.168.10.101',
+            'started_at' => now()->subMinutes(30),
+            'expires_at' => now()->addMinutes(30),
+            'ended_at' => now()->subMinute(),
+            'bytes_in' => 0,
+            'bytes_out' => 0,
+            'status' => 'disconnected',
+        ]);
+
+        $newSession = app(DeviceClaimService::class)->claim(
+            self::ACCESS_TOKEN,
+            'aa:bb:cc:dd:ee:41',
+            '192.168.10.102'
+        );
+
+        $this->assertNotSame($previousSession->id, $newSession->id);
+        $this->assertSame('pending', $newSession->status);
+        $this->assertSame('AA:BB:CC:DD:EE:41', $newSession->client_mac);
+        $this->assertDatabaseCount('wifi_sessions', 2);
+    }
+
+    public function test_it_creates_a_new_session_when_previous_session_expired(): void
+    {
+        $fixture = $this->createFixture();
+
+        $previousSession = WifiSession::create([
+            'site_id' => $fixture['site']->id,
+            'subscription_id' => $fixture['subscription']->id,
+            'customer_id' => $fixture['customer']->id,
+            'client_mac' => 'AA:BB:CC:DD:EE:42',
+            'client_ip' => '192.168.10.103',
+            'started_at' => now()->subHours(2),
+            'expires_at' => now()->subMinute(),
+            'ended_at' => now()->subMinute(),
+            'bytes_in' => 0,
+            'bytes_out' => 0,
+            'status' => 'expired',
+        ]);
+
+        $newSession = app(DeviceClaimService::class)->claim(
+            self::ACCESS_TOKEN,
+            'AA:BB:CC:DD:EE:42',
+            '192.168.10.104'
+        );
+
+        $this->assertNotSame($previousSession->id, $newSession->id);
+        $this->assertSame('pending', $newSession->status);
+        $this->assertDatabaseCount('wifi_sessions', 2);
+    }
+
+    public function test_a_different_mac_stays_blocked_after_old_session_ends_even_when_limit_is_two(): void
+    {
+        $fixture = $this->createFixture(deviceLimit: 2);
+
+        WifiSession::create([
+            'site_id' => $fixture['site']->id,
+            'subscription_id' => $fixture['subscription']->id,
+            'customer_id' => $fixture['customer']->id,
+            'client_mac' => 'AA:BB:CC:DD:EE:43',
+            'client_ip' => '192.168.10.105',
+            'started_at' => now()->subMinutes(30),
+            'expires_at' => now()->addMinutes(30),
+            'ended_at' => now()->subMinute(),
+            'bytes_in' => 0,
+            'bytes_out' => 0,
+            'status' => 'disconnected',
+        ]);
+
+        try {
+            app(DeviceClaimService::class)->claim(
+                self::ACCESS_TOKEN,
+                'AA:BB:CC:DD:EE:44',
+                '192.168.10.106'
+            );
+
+            $this->fail('A different MAC should not bypass the device limit.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'The subscription has reached its device limit.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseCount('wifi_sessions', 1);
     }
 
     private function createFixture(int $deviceLimit = 1): array
