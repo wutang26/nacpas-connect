@@ -39,13 +39,6 @@ const formatDuration = (minutes) => {
     return `Dakika ${Math.floor(duration / 60)} saa ${duration % 60}`;
 };
 
-const formatSpeed = (speed) => {
-    if (!speed) return 'Haijawekwa';
-
-    return Number(speed) >= 1024
-        ? `${(Number(speed) / 1024).toFixed(1)} Mbps`
-        : `${speed} Kbps`;
-};
 
 const normalizePhone = (value) => {
     return value.replace(/[\s\-()]/g, '');
@@ -89,6 +82,13 @@ export default function Index({
     const numberLocale = getNumberLocale(platformSettings.country);
 
     const [selectedPackage, setSelectedPackage] = useState(null);
+
+    // Hide Christmas promotional offers from the public portal.
+    const visiblePackages = packages.filter((item) => {
+        const name = String(item.name || '').trim();
+        return !/(christmas|chrismas)\s*offer/i.test(name);
+    });
+
     const [portalNotifications, setPortalNotifications] = useState([]);
 
     const [identityStatus, setIdentityStatus] = useState(
@@ -317,7 +317,7 @@ export default function Index({
 
     const phone = data.phone;
 
-    const selected = packages.find(
+    const selected = visiblePackages.find(
         (item) => Number(item.id) === Number(selectedPackage)
     );
 
@@ -682,14 +682,14 @@ export default function Index({
                                     </div>
 
                                     <span className="package-count">
-                                        {packages.length} Vifurushi
+                                        {visiblePackages.length} Vifurushi
                                     </span>
                                 </div>
 
-                                {packages.length > 0 ? (
+                                {visiblePackages.length > 0 ? (
                                     <div className="package-grid">
 
-                                        {packages.map((item) => {
+                                        {visiblePackages.map((item) => {
                                             const active =
                                                 Number(selectedPackage) ===
                                                 Number(item.id);
@@ -739,34 +739,25 @@ export default function Index({
                                                     <div className="package-divider" />
 
                                                     <div className="package-speeds">
-
-                                                        <div>
-                                                            <span>Download</span>
-
-                                                            <strong>
-                                                                {formatSpeed(
-                                                                    item.download_speed_kbps
-                                                                )}
+                                                        <div
+                                                            style={{
+                                                                display: 'flex',
+                                                                justifyContent: 'center',
+                                                                alignItems: 'center',
+                                                                width: '100%',
+                                                            }}
+                                                        >
+                                                            <strong
+                                                                style={{
+                                                                    color: '#218653',
+                                                                    fontSize: '14px',
+                                                                    fontWeight: 700,
+                                                                }}
+                                                            >
+                                                                Unlimited Data
                                                             </strong>
                                                         </div>
-
-                                                        <div>
-                                                            <span>Upload</span>
-
-                                                            <strong>
-                                                                {formatSpeed(
-                                                                    item.upload_speed_kbps
-                                                                )}
-                                                            </strong>
-                                                        </div>
-
                                                     </div>
-
-                                                    {item.description && (
-                                                        <p className="package-description">
-                                                            {item.description}
-                                                        </p>
-                                                    )}
                                                 </button>
                                             );
                                         })}
