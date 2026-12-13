@@ -1029,6 +1029,61 @@ class MikrotikCommandTest extends TestCase
         ]);
     }
 
+    public function test_poll_retires_expired_pending_verification_and_claims_new_context(): void
+    {
+        $fixture = $this->createRouterFixture();
+        $service = app(NetworkCommandService::class);
+
+        $oldContext = $this->createVerificationContext($fixture);
+        $oldCommand = $service->verifyPortalClient(
+            $fixture['integration'],
+            $oldContext
+        );
+
+        $oldContext->update([
+            'expires_at' => now()->subSecond(),
+        ]);
+
+        $newContext = $this->createVerificationContext($fixture);
+        $newContext->update([
+            'session_hash' => hash('sha256', 'new-mikrotik-verification-session'),
+        ]);
+
+        $newCommand = $service->verifyPortalClient(
+            $fixture['integration'],
+            $newContext
+        );
+
+        $this->assertNotSame($oldCommand->id, $newCommand->id);
+
+        $poll = $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/poll')
+            ->assertOk()
+            ->assertJsonPath('command.command_uuid', $newCommand->command_uuid)
+            ->assertJsonPath('command.command_type', 'verify_portal_client');
+
+        $this->assertNotEmpty($poll->json('command.claim_token'));
+
+        $oldCommand->refresh();
+        $oldContext->refresh();
+
+        $this->assertSame('failed', $oldCommand->status);
+        $this->assertSame(
+            'portal_context_not_eligible',
+            $oldCommand->response['reason']
+        );
+        $this->assertNotNull($oldCommand->executed_at);
+        $this->assertNull($oldCommand->claim_token);
+        $this->assertNull($oldCommand->claimed_at);
+        $this->assertNull($oldCommand->claim_expires_at);
+        $this->assertNotNull($oldContext->last_error);
+        $this->assertNull($oldContext->identity_verified_at);
+
+        $this->assertSame('processing', $newCommand->fresh()->status);
+        $this->assertNull($newContext->fresh()->last_error);
+        $this->assertNull($newContext->fresh()->identity_verified_at);
+    }
+
     public function test_expired_verification_claim_is_retried_with_a_new_claim_token(): void
     {
         $fixture = $this->createRouterFixture();

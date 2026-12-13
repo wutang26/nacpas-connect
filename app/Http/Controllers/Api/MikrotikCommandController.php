@@ -31,9 +31,32 @@ class MikrotikCommandController extends Controller
                 ->where('claim_expires_at', '<=', now())
                 ->lockForUpdate()
                 ->get()
-                ->each(function (NetworkCommand $command) {
+                ->each(function (NetworkCommand $command) use ($integration) {
                     if ($command->command_type === 'verify_portal_client') {
-                        $contextId = $command->payload['context_id'] ?? null;
+                        $context = $this->findVerificationContext($command, $integration);
+
+                        if (! $this->isVerificationContextEligible($context, $integration)) {
+                            $message = 'Portal context expired or is no longer eligible. Reconnect to WiFi and try again.';
+
+                            $command->update([
+                                'status' => 'failed',
+                                'claim_token' => null,
+                                'claimed_at' => null,
+                                'claim_expires_at' => null,
+                                'error_message' => $message,
+                                'response' => [
+                                    'outcome' => 'failed',
+                                    'reason' => 'portal_context_not_eligible',
+                                ],
+                                'executed_at' => now(),
+                            ]);
+
+                            if ($context && ! $context->identity_verified_at) {
+                                $context->update(['last_error' => $message]);
+                            }
+
+                            return;
+                        }
 
                         if ($command->attempts < 3) {
                             $command->update([
@@ -56,21 +79,18 @@ class MikrotikCommandController extends Controller
                         $command->update([
                             'status' => 'failed',
                             'claim_token' => null,
+                            'claimed_at' => null,
+                            'claim_expires_at' => null,
                             'error_message' => $message,
                             'response' => [
                                 'outcome' => 'failed',
                                 'reason' => 'verification_attempts_exhausted',
                             ],
+                            'executed_at' => now(),
                         ]);
 
-                        if ($contextId) {
-                            \App\Models\WifiPortalContext::query()
-                                ->whereKey($contextId)
-                                ->whereNull('identity_verified_at')
-                                ->update([
-                                    'last_error' => $message,
-                                    'updated_at' => now(),
-                                ]);
+                        if ($context && ! $context->identity_verified_at) {
+                            $context->update(['last_error' => $message]);
                         }
 
                         return;
@@ -84,6 +104,43 @@ class MikrotikCommandController extends Controller
                             'reason' => 'claim_lease_expired',
                         ],
                     ]);
+                });
+
+            // Remove stale verification commands so they cannot block
+            // a newer portal context in the command queue.
+            NetworkCommand::query()
+                ->where('network_integration_id', $integration->id)
+                ->where('site_id', $integration->site_id)
+                ->where('command_type', 'verify_portal_client')
+                ->where('status', 'pending')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->each(function (NetworkCommand $pendingCommand) use ($integration) {
+                    $context = $this->findVerificationContext($pendingCommand, $integration);
+
+                    if ($this->isVerificationContextEligible($context, $integration)) {
+                        return;
+                    }
+
+                    $message = 'Portal context expired or is no longer eligible. Reconnect to WiFi and try again.';
+
+                    $pendingCommand->update([
+                        'status' => 'failed',
+                        'claim_token' => null,
+                        'claimed_at' => null,
+                        'claim_expires_at' => null,
+                        'error_message' => $message,
+                        'response' => [
+                            'outcome' => 'failed',
+                            'reason' => 'portal_context_not_eligible',
+                        ],
+                        'executed_at' => now(),
+                    ]);
+
+                    if ($context && ! $context->identity_verified_at) {
+                        $context->update(['last_error' => $message]);
+                    }
                 });
 
             $command = NetworkCommand::query()
@@ -178,6 +235,44 @@ class MikrotikCommandController extends Controller
         ]);
     }
 
+    /**
+     * Retrieve the portal context belonging to this exact router command.
+     */
+    private function findVerificationContext(
+        NetworkCommand $command,
+        NetworkIntegration $integration
+    ): ?WifiPortalContext {
+        $contextId = $command->payload['context_id'] ?? null;
+
+        if (! $contextId) {
+            return null;
+        }
+
+        return WifiPortalContext::query()
+            ->whereKey($contextId)
+            ->where('site_id', $integration->site_id)
+            ->where('network_integration_id', $integration->id)
+            ->where('provider', 'mikrotik')
+            ->lockForUpdate()
+            ->first();
+    }
+
+    /**
+     * A verification retry is safe only while its original portal context
+     * is valid and belongs to this router.
+     */
+    private function isVerificationContextEligible(
+        ?WifiPortalContext $context,
+        NetworkIntegration $integration
+    ): bool {
+        return $context !== null
+            && $context->context_status === 'captured'
+            && $context->expires_at !== null
+            && $context->expires_at->isFuture()
+            && $context->identity_verified_at === null
+            && (int) $context->device_id === (int) $integration->router_device_id;
+    }
+
     public function acknowledge(
         Request $request,
         NetworkCommandService $networkCommandService
@@ -252,7 +347,34 @@ class MikrotikCommandController extends Controller
                 $command->claim_expires_at->lessThanOrEqualTo(now())
             ) {
                 if ($command->command_type === 'verify_portal_client') {
-                    $contextId = $command->payload['context_id'] ?? null;
+                    $context = $this->findVerificationContext($command, $integration);
+
+                    if (! $this->isVerificationContextEligible($context, $integration)) {
+                        $message = 'Portal context expired or is no longer eligible. Reconnect to WiFi and try again.';
+
+                        $command->update([
+                            'status' => 'failed',
+                            'claim_token' => null,
+                            'claimed_at' => null,
+                            'claim_expires_at' => null,
+                            'error_message' => $message,
+                            'response' => [
+                                'outcome' => 'failed',
+                                'reason' => 'portal_context_not_eligible',
+                            ],
+                            'executed_at' => now(),
+                        ]);
+
+                        if ($context && ! $context->identity_verified_at) {
+                            $context->update(['last_error' => $message]);
+                        }
+
+                        return ['http_status' => 409, 'body' => [
+                            'success' => false,
+                            'status' => 'failed',
+                            'message' => $message,
+                        ]];
+                    }
 
                     if ($command->attempts < 3) {
                         $command->update([
@@ -279,21 +401,18 @@ class MikrotikCommandController extends Controller
                     $command->update([
                         'status' => 'failed',
                         'claim_token' => null,
+                        'claimed_at' => null,
+                        'claim_expires_at' => null,
                         'error_message' => $message,
                         'response' => [
                             'outcome' => 'failed',
                             'reason' => 'verification_attempts_exhausted',
                         ],
+                        'executed_at' => now(),
                     ]);
 
-                    if ($contextId) {
-                        \App\Models\WifiPortalContext::query()
-                            ->whereKey($contextId)
-                            ->whereNull('identity_verified_at')
-                            ->update([
-                                'last_error' => $message,
-                                'updated_at' => now(),
-                            ]);
+                    if ($context && ! $context->identity_verified_at) {
+                        $context->update(['last_error' => $message]);
                     }
 
                     return ['http_status' => 409, 'body' => [
@@ -371,6 +490,9 @@ class MikrotikCommandController extends Controller
                 if (! $contextIsEligible) {
                     $command->update([
                         'status' => 'failed',
+                        'claim_token' => null,
+                        'claimed_at' => null,
+                        'claim_expires_at' => null,
                         'response' => [
                             'outcome' => 'failed',
                             'reason' => 'portal_context_not_eligible',
@@ -389,6 +511,9 @@ class MikrotikCommandController extends Controller
                 if ($outcome === 'succeeded' && ! $identityMatches) {
                     $command->update([
                         'status' => 'failed',
+                        'claim_token' => null,
+                        'claimed_at' => null,
+                        'claim_expires_at' => null,
                         'response' => [
                             'outcome' => 'failed',
                             'reason' => 'router_identity_mismatch',
@@ -410,6 +535,9 @@ class MikrotikCommandController extends Controller
 
                 $command->update([
                     'status' => $outcome,
+                    'claim_token' => null,
+                    'claimed_at' => null,
+                    'claim_expires_at' => null,
                     'response' => array_merge(
                         $response,
                         ['outcome' => $outcome]
