@@ -59,9 +59,310 @@ const isValidVoucherCode = (value) => {
     return /^(?:[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}|[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{16})$/.test(raw);
 };
 
+
+// function AdvertisementCarousel({ advertisements = [] }) {
+//     const [activeIndex, setActiveIndex] = useState(0);
+
+//     useEffect(() => {
+//         if (advertisements.length <= 1) return;
+
+//         const timer = setInterval(() => {
+//             setActiveIndex((current) =>
+//                 (current + 1) % advertisements.length
+//             );
+//         }, 6000);
+
+//         return () => clearInterval(timer);
+//     }, [advertisements.length]);
+
+//     if (!advertisements.length) return null;
+
+//     const activeAd = advertisements[activeIndex];
+
+//     if (!activeAd) return null;
+
+//     const imagePath = activeAd.image_path
+//         ? `/storage/${activeAd.image_path}`
+//         : null;
+
+//     const logoPath = activeAd.logo_path
+//         ? `/storage/${activeAd.logo_path}`
+//         : null;
+
+//     const destinationUrl =
+//         typeof activeAd.destination_url === 'string' &&
+//         /^https:\/\//i.test(activeAd.destination_url)
+//             ? activeAd.destination_url
+//             : null;
+
+//     const previousAd = () => {
+//         setActiveIndex((current) =>
+//             (current - 1 + advertisements.length) % advertisements.length
+//         );
+//     };
+
+//     const nextAd = () => {
+//         setActiveIndex((current) =>
+//             (current + 1) % advertisements.length
+//         );
+//     };
+
+//     return (
+//         <section
+//             className="portal-advertisements"
+//             aria-label="Matangazo ya biashara"
+//         >
+//             <div className="portal-ad-header">
+//                 <span className="portal-ad-label">
+//                     <span className="portal-ad-live-dot"></span>
+//                     MATANGAZO
+//                 </span>
+
+//                 <div className="portal-ad-header-actions">
+//                     <a
+//                         href="/advertise"
+//                         className="portal-advertise-here"
+//                         aria-label="Advertise Here - Wasilisha tangazo lako"
+//                     >
+//                         <span aria-hidden="true">📢</span>
+//                         Advertise Here
+//                     </a>
+
+//                     <span className="portal-ad-counter">
+//                         {activeIndex + 1} / {advertisements.length}
+//                     </span>
+//                 </div>
+//             </div>
+
+//             <article className="portal-ad-card" key={activeAd.id}>
+//                 {imagePath && (
+//                     <div className="portal-ad-image">
+//                         <img
+//                             src={imagePath}
+//                             alt={activeAd.image_alt || activeAd.title || 'Tangazo'}
+//                             loading="lazy"
+//                         />
+//                     </div>
+//                 )}
+
+//                 <div className="portal-ad-content">
+//                     {logoPath && (
+//                         <img
+//                             className="portal-ad-logo"
+//                             src={logoPath}
+//                             alt=""
+//                             loading="lazy"
+//                         />
+//                     )}
+
+//                     <div className="portal-ad-copy">
+//                         <h2>{activeAd.title}</h2>
+//                         <p>{activeAd.message}</p>
+
+//                         {destinationUrl && activeAd.cta_text && (
+//                             <a
+//                                 className="portal-ad-cta"
+//                                 href={destinationUrl}
+//                                 target="_blank"
+//                                 rel="noopener noreferrer"
+//                             >
+//                                 {activeAd.cta_text}
+//                                 <span aria-hidden="true"> →</span>
+//                             </a>
+//                         )}
+//                     </div>
+//                 </div>
+//             </article>
+
+//             {advertisements.length > 1 && (
+//                 <div className="portal-ad-controls">
+//                     <button
+//                         type="button"
+//                         onClick={previousAd}
+//                         aria-label="Tangazo lililopita"
+//                     >
+//                         ‹
+//                     </button>
+
+//                     <div className="portal-ad-dots">
+//                         {advertisements.map((ad, index) => (
+//                             <button
+//                                 key={ad.id}
+//                                 type="button"
+//                                 className={index === activeIndex ? 'active' : ''}
+//                                 onClick={() => setActiveIndex(index)}
+//                                 aria-label={`Onyesha tangazo ${index + 1}`}
+//                                 aria-pressed={index === activeIndex}
+//                             />
+//                         ))}
+//                     </div>
+
+//                     <button
+//                         type="button"
+//                         onClick={nextAd}
+//                         aria-label="Tangazo linalofuata"
+//                     >
+//                         ›
+//                     </button>
+//                 </div>
+//             )}
+//         </section>
+//     );
+// }
+
+function AdvertisementCarousel({ advertisements = [] }) {
+    const [activeIndex, setActiveIndex] = useState(0);
+
+    // Hakikisha slide iliyochaguliwa ipo kwenye matangazo yaliyopo.
+    useEffect(() => {
+        setActiveIndex((current) =>
+            advertisements.length > 0
+                ? Math.min(current, advertisements.length - 1)
+                : 0
+        );
+    }, [advertisements.length]);
+
+    // Automatic sliding kila sekunde 5.
+    useEffect(() => {
+        if (advertisements.length <= 1) return undefined;
+
+        const timer = window.setInterval(() => {
+            setActiveIndex((current) =>
+                (current + 1) % advertisements.length
+            );
+        }, 5000);
+
+        return () => window.clearInterval(timer);
+    }, [advertisements.length]);
+
+    if (!Array.isArray(advertisements) || advertisements.length === 0) {
+        return null;
+    }
+
+    const activeAd = advertisements[activeIndex];
+
+    if (!activeAd) return null;
+
+    const logoPath = activeAd.logo_path
+        ? `/storage/${String(activeAd.logo_path).replace(/^\/+/, '')}`
+        : null;
+
+    const destinationUrl =
+        typeof activeAd.destination_url === 'string' &&
+        /^https:\/\//i.test(activeAd.destination_url.trim())
+            ? activeAd.destination_url.trim()
+            : null;
+
+    return (
+    <section
+        className="portal-advertisements"
+        aria-label="Matangazo ya NACPASI Connect"
+    >
+        {/* HEADER YA MATANGAZO */}
+        <div className="portal-ad-header">
+            <span className="portal-ad-label">
+                <span className="portal-ad-live-dot"></span>
+                MATANGAZO
+            </span>
+
+            <a
+                href="/advertise"
+                className="portal-advertise-here"
+                aria-label="Advertise Here - Wasilisha tangazo lako"
+            >
+                <span aria-hidden="true">📢</span>
+                Advertise Here
+                <span aria-hidden="true">→</span>
+            </a>
+        </div>
+
+            <div className="portal-ad-card">
+
+                {/* Mwanamke anabaki kushoto kwenye slides zote */}
+                <div className="portal-ad-person" aria-hidden="true">
+                    <img
+                        src="/images/nacpasi-headphones-woman.png"
+                        alt=""
+                        loading="eager"
+                    />
+                </div>
+
+                {/* Maudhui ya matangazo yanabadilika */}
+                <div
+                    className="portal-ad-content"
+                    key={activeAd.id || activeIndex}
+                    aria-live="polite"
+                >
+                    <div className="portal-ad-copy">
+
+                        <span className="portal-ad-kicker">
+                            <span className="portal-ad-live-dot"></span>
+                            NACPASI CONNECT · MATANGAZO
+                        </span>
+
+                        {logoPath && (
+                            <img
+                                className="portal-ad-logo"
+                                src={logoPath}
+                                alt="Logo ya tangazo"
+                                loading="lazy"
+                            />
+                        )}
+
+                        <h2>
+                            {activeAd.title || 'Tangazo la NACPASI Connect'}
+                        </h2>
+
+                        {activeAd.message && (
+                            <p>{activeAd.message}</p>
+                        )}
+
+                        {destinationUrl && activeAd.cta_text && (
+                            <a
+                                className="portal-ad-cta"
+                                href={destinationUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                {activeAd.cta_text}
+                                <span aria-hidden="true"> →</span>
+                            </a>
+                        )}
+
+                    </div>
+                </div>
+
+            </div>
+
+            {/* DOT NAVIGATION - Hakuna mishale */}
+            {advertisements.length > 1 && (
+                <div
+                    className="portal-ad-dots"
+                    aria-label="Chagua tangazo"
+                >
+                    {advertisements.map((ad, index) => (
+                        <button
+                            key={ad.id || index}
+                            type="button"
+                            className={
+                                index === activeIndex ? 'active' : ''
+                            }
+                            onClick={() => setActiveIndex(index)}
+                            aria-label={`Onyesha tangazo ${index + 1}`}
+                            aria-pressed={index === activeIndex}
+                        />
+                    ))}
+                </div>
+            )}
+
+        </section>
+    );
+}
+
 export default function Index({
     site,
     packages = [],
+    advertisements = [],
     contextToken = null,
     contextProvider = null,
 }) {
@@ -605,6 +906,9 @@ export default function Index({
                             )}
                         </div>
                     </section>
+
+                    {/* DATABASE-DRIVEN ADVERTISEMENTS */}
+                    <AdvertisementCarousel advertisements={advertisements} />
 
                     {/* SUPPORTED PAYMENT NETWORKS */}
                     <section className="payment-networks">

@@ -205,6 +205,20 @@ export default function AuthenticatedLayout({ children }) {
                     icon: '▦',
                     href: '/dashboard',
                 },
+                ...(can('network.management.view')
+                    ? [
+                        {
+                            label: 'SMS',
+                            icon: '💬',
+                            href: '/network-management/sms',
+                        },
+                        {
+                            label: 'Online Users',
+                            icon: '👥',
+                            href: '/network-management/online-users',
+                        },
+                    ]
+                    : []),
                 ...(can('platform.organizations.view')
                     ? [{
                         label: 'Organizations',
@@ -286,6 +300,11 @@ export default function AuthenticatedLayout({ children }) {
                 title: 'NETWORK MANAGEMENT',
                 items: [
                     {
+                        label: 'Hotspot',
+                        icon: '📶',
+                        href: '/network-management/hotspot',
+                    },
+                    {
                         label: 'Network Technologies',
                         icon: '🌐',
                         href: '/network-technologies',
@@ -296,10 +315,46 @@ export default function AuthenticatedLayout({ children }) {
                         href: '/network-integrations/mikrotik',
                     },
                     {
+                        label: 'RouterOS Agent',
+                        icon: '🤖',
+                        href: '/network-management/routeros-agent',
+                    },
+                    {
                         label: 'Captive Portal Sessions',
                         icon: '📡',
                         href: '/captive-portal-sessions',
                     },
+                ],
+            }]
+            : []),
+
+        // ADVERTISEMENT MANAGEMENT
+
+        ...(canAny(
+            'advertising.view',
+            'advertising.manage',
+            'advertising.review',
+            'advertising.approve',
+            'advertising.publish',
+            'advertising.submit'
+        )
+            ? [{
+                title: 'MATANGAZO',
+                items: [
+                    ...(can('advertising.view')
+                        ? [{
+                            label: 'Usimamizi wa Matangazo',
+                            icon: '📢',
+                            href: '/advertisements',
+                        }]
+                        : []),
+                    ...(can('advertising.submit')
+                        ? [{
+                            label: 'Tengeneza Tangazo',
+                            icon: '➕',
+                            href: '/advertisements/create',
+                        }]
+                        : []),
                 ],
             }]
             : []),
@@ -407,6 +462,21 @@ export default function AuthenticatedLayout({ children }) {
                             href: '/saas-payments',
                         }]
                         : []),
+                ],
+            }]
+            : []),
+
+        // FINANCE & PAYMENTS
+
+        ...(can('platform.payments.view')
+            ? [{
+                title: 'FINANCE & PAYMENTS',
+                items: [
+                    {
+                        label: 'FastLipa Collections',
+                        icon: '💰',
+                        href: '/finance/fastlipa/collections',
+                    },
                 ],
             }]
             : []),

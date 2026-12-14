@@ -95,6 +95,14 @@ class PermissionSeeder extends Seeder
             'hardware.installations.manage',
             'hardware.reports.view',
 
+            // Advertising Management
+            'advertising.view',
+            'advertising.submit',
+            'advertising.manage',
+            'advertising.review',
+            'advertising.approve',
+            'advertising.publish',
+
             // Reports
             'platform.reports.view',
 
@@ -207,11 +215,15 @@ class PermissionSeeder extends Seeder
         Role::findByName('organization_manager', 'web')
             ->syncPermissions([
                 'platform.dashboard.view',
+                'advertising.view',
+                'advertising.submit',
             ]);
 
         Role::findByName('site_manager', 'web')
             ->syncPermissions([
                 'platform.dashboard.view',
+                'advertising.view',
+                'advertising.submit',
             ]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

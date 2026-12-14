@@ -1,0 +1,341 @@
+
+.advertise-page {
+    min-height: 100vh;
+    background: #f5f8f6;
+    color: #183b28;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+.advertise-page * {
+    box-sizing: border-box;
+}
+
+.advertise-header {
+    min-height: 76px;
+    padding: 12px 6%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #fff;
+    border-bottom: 1px solid #e5ece7;
+}
+
+.advertise-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.advertise-brand img {
+    width: 65px;
+    height: 50px;
+    object-fit: contain;
+}
+
+.advertise-brand span {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.advertise-brand strong {
+    color: #14532d;
+    font-size: 16px;
+}
+
+.advertise-brand small {
+    color: #829087;
+    font-size: 9px;
+    letter-spacing: 1.2px;
+}
+
+.advertise-header > a:last-child {
+    color: #218653;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.advertise-hero {
+    max-width: 760px;
+    margin: 55px auto 35px;
+    padding: 0 20px;
+    text-align: center;
+}
+
+.advertise-eyebrow {
+    color: #218653;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+
+.advertise-hero h1 {
+    margin: 15px 0;
+    color: #123d2b;
+    font-size: clamp(28px, 5vw, 43px);
+    line-height: 1.2;
+}
+
+.advertise-hero h1 span {
+    display: block;
+    color: #218653;
+}
+
+.advertise-hero p {
+    max-width: 600px;
+    margin: 15px auto;
+    color: #718077;
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+.advertise-card {
+    width: min(100% - 32px, 850px);
+    margin: 0 auto 45px;
+    padding: 32px;
+    background: #fff;
+    border: 1px solid #e5ece7;
+    border-radius: 17px;
+    box-shadow: 0 12px 40px rgba(22, 55, 34, .045);
+}
+
+.advertise-section-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin: 10px 0 24px;
+}
+
+.advertise-section-heading:not(:first-child) {
+    margin-top: 38px;
+}
+
+.advertise-section-heading > span {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: #218653;
+    background: #e8f5ec;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.advertise-section-heading h2 {
+    margin: 0 0 6px;
+    color: #123d2b;
+    font-size: 17px;
+}
+
+.advertise-section-heading p {
+    margin: 0;
+    color: #849087;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.advertise-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.advertise-full {
+    grid-column: 1 / -1;
+}
+
+.advertise-field {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+    color: #405b49;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.advertise-field > span b {
+    color: #dc2626;
+}
+
+.advertise-field input,
+.advertise-field textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 13px 14px;
+    color: #183b28;
+    background: #fbfdfb;
+    border: 1px solid #dce6df;
+    border-radius: 9px;
+    outline: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.advertise-field input:focus,
+.advertise-field textarea:focus {
+    border-color: #218653;
+    box-shadow: 0 0 0 3px rgba(33, 134, 83, .09);
+}
+
+.advertise-field input[type="file"] {
+    padding: 10px;
+    font-size: 11px;
+}
+
+.advertise-field textarea {
+    resize: vertical;
+    line-height: 1.7;
+}
+
+.advertise-field > small {
+    color: #89958c;
+    font-size: 10px;
+    font-weight: 400;
+}
+
+.advertise-field .advertise-field-error {
+    color: #dc2626;
+    font-size: 11px;
+}
+
+.advertise-preview {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    background: #f5f8f6;
+    border: 1px solid #e5ece7;
+    border-radius: 10px;
+}
+
+.advertise-logo-preview {
+    display: block;
+    width: 110px;
+    height: 90px;
+    padding: 8px;
+    object-fit: contain;
+    background: #f5f8f6;
+    border: 1px solid #e5ece7;
+    border-radius: 10px;
+}
+
+.advertise-notice {
+    margin-top: 30px;
+    padding: 17px;
+    background: #f0f7f2;
+    border-left: 3px solid #218653;
+    border-radius: 8px;
+}
+
+.advertise-notice strong {
+    color: #14532d;
+    font-size: 12px;
+}
+
+.advertise-notice p {
+    margin: 7px 0 0;
+    color: #647568;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.advertise-submit {
+    width: 100%;
+    min-height: 49px;
+    margin-top: 23px;
+    color: #fff;
+    background: #176b40;
+    border: 0;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background .2s ease, transform .2s ease;
+}
+
+.advertise-submit:hover:not(:disabled) {
+    background: #218653;
+    transform: translateY(-1px);
+}
+
+.advertise-submit:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
+
+.advertise-success {
+    margin-bottom: 25px;
+    padding: 17px;
+    color: #14532d;
+    background: #e8f7ed;
+    border: 1px solid #c6e9d1;
+    border-radius: 9px;
+}
+
+.advertise-success strong {
+    font-size: 14px;
+}
+
+.advertise-success p {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.advertise-error {
+    margin-bottom: 20px;
+    padding: 14px;
+    color: #991b1b;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.advertise-footer {
+    padding: 20px;
+    color: #87948b;
+    text-align: center;
+    font-size: 11px;
+}
+
+@media (max-width: 600px) {
+    .advertise-header {
+        padding: 10px 16px;
+    }
+
+    .advertise-brand img {
+        width: 52px;
+        height: 44px;
+    }
+
+    .advertise-hero {
+        margin-top: 38px;
+    }
+
+    .advertise-card {
+        padding: 21px 17px;
+    }
+
+    .advertise-grid {
+        grid-template-columns: 1fr;
+        gap: 17px;
+    }
+
+    .advertise-full {
+        grid-column: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .advertise-submit {
+        transition: none;
+    }
+}

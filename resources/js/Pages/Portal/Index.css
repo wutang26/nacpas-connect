@@ -1435,3 +1435,771 @@
     color: #8b2929;
 }
 
+
+
+/* Database-driven captive portal advertisements */
+.portal-advertisements {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto 22px;
+    padding: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(18, 61, 43, .10);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .82);
+    box-shadow: 0 9px 26px rgba(18, 61, 43, .07);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.portal-ad-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.portal-ad-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #123d2b;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.portal-ad-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #218653;
+    box-shadow: 0 0 0 4px rgba(33, 134, 83, .12);
+}
+
+.portal-ad-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.portal-advertise-here {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border: 1px solid rgba(33, 134, 83, .20);
+    border-radius: 999px;
+    background: #edf7f0;
+    color: #123d2b;
+    font-size: 11px;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background .2s ease, color .2s ease, transform .2s ease;
+}
+
+.portal-advertise-here:hover {
+    background: #218653;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.portal-ad-counter {
+    color: #718078;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.portal-ad-card {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    min-height: 126px;
+    max-height: 160px;
+    overflow: hidden;
+    border: 1px solid #e6eee8;
+    border-radius: 12px;
+    background: linear-gradient(120deg, #f5faf6, #ffffff);
+    animation: portal-ad-appear .35s ease both;
+}
+
+.portal-ad-image {
+    min-width: 0;
+    min-height: 126px;
+    max-height: 160px;
+    overflow: hidden;
+    background: #edf3ef;
+}
+
+.portal-ad-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 126px;
+    max-height: 160px;
+    object-fit: cover;
+}
+
+.portal-ad-content {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 20px;
+}
+
+.portal-ad-logo {
+    flex: 0 0 54px;
+    width: 54px;
+    height: 54px;
+    object-fit: contain;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 5px;
+    box-shadow: 0 4px 14px rgba(18, 61, 43, .09);
+}
+
+.portal-ad-copy {
+    min-width: 0;
+}
+
+.portal-ad-copy h2 {
+    margin: 0 0 8px;
+    color: #123d2b;
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.portal-ad-copy p {
+    margin: 0;
+    color: #53665b;
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+.portal-ad-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 13px;
+    padding: 9px 14px;
+    border-radius: 8px;
+    background: #123d2b;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background .2s ease, transform .2s ease;
+}
+
+.portal-ad-cta:hover {
+    background: #218653;
+    transform: translateY(-1px);
+}
+
+.portal-ad-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    margin-top: 12px;
+}
+
+.portal-ad-controls > button {
+    display: flex;
+    width: 29px;
+    height: 29px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #dce8df;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #123d2b;
+    font-size: 21px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.portal-ad-dots {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.portal-ad-dots button {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #cbd9cf;
+    cursor: pointer;
+}
+
+.portal-ad-dots button.active {
+    width: 19px;
+    border-radius: 8px;
+    background: #218653;
+}
+
+@keyframes portal-ad-appear {
+    from {
+        opacity: .65;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 600px) {
+    .portal-advertisements {
+        margin-bottom: 19px;
+        padding: 11px;
+        border-radius: 14px;
+    }
+
+    .portal-ad-card {
+        grid-template-columns: 1fr;
+        max-height: none;
+    }
+
+    .portal-ad-image,
+    .portal-ad-image img {
+        min-height: 115px;
+        max-height: 140px;
+    }
+
+    .portal-ad-content {
+        padding: 13px;
+    }
+
+    .portal-ad-header-actions {
+        gap: 7px;
+    }
+
+    .portal-advertise-here {
+        padding: 6px 9px;
+        font-size: 10px;
+    }
+
+    .portal-ad-copy h2 {
+        font-size: 16px;
+    }
+
+    .portal-ad-copy p {
+        font-size: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .portal-ad-card {
+        animation: none;
+    }
+
+    .portal-ad-cta {
+        transition: none;
+    }
+}
+
+
+/* =========================================
+   NACPASI CONNECT - PREMIUM ADVERTISEMENT
+========================================= */
+
+.portal-advertisements {
+    position: relative;
+    width: 100%;
+    max-width: 1100px;
+    margin: 28px auto;
+    padding: 0;
+    overflow: hidden;
+}
+
+/* MAIN GLASS CARD */
+.portal-ad-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 245px;
+    width: 100%;
+    overflow: hidden;
+    isolation: isolate;
+
+    background:
+        radial-gradient(
+            circle at 15% 20%,
+            rgba(255, 255, 255, 0.45),
+            transparent 35%
+        ),
+        linear-gradient(
+            120deg,
+            rgba(14, 126, 76, 0.96),
+            rgba(24, 166, 103, 0.91),
+            rgba(8, 105, 68, 0.96)
+        );
+
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 22px;
+
+    box-shadow:
+        0 15px 40px rgba(10, 90, 55, 0.18),
+        inset 0 1px 1px rgba(255, 255, 255, 0.3);
+
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+/* DECORATIVE GLASS CIRCLES */
+.portal-ad-card::before,
+.portal-ad-card::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: -1;
+}
+
+.portal-ad-card::before {
+    width: 260px;
+    height: 260px;
+    right: 8%;
+    top: -150px;
+    border: 1px solid rgba(255, 255, 255, 0.17);
+    background: rgba(255, 255, 255, 0.045);
+}
+
+.portal-ad-card::after {
+    width: 190px;
+    height: 190px;
+    right: 28%;
+    bottom: -140px;
+    background: rgba(255, 255, 255, 0.07);
+}
+
+/* WOMAN IMAGE - LEFT SIDE */
+.portal-ad-person {
+    position: relative;
+    align-self: stretch;
+    flex: 0 0 40%;
+    min-width: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    overflow: hidden;
+    z-index: 2;
+}
+
+.portal-ad-person img {
+    display: block;
+    width: 100%;
+    height: 255px;
+    max-width: 340px;
+    object-fit: contain;
+    object-position: center bottom;
+
+    filter: drop-shadow(
+        0 8px 12px rgba(0, 0, 0, 0.12)
+    );
+}
+
+/* ADVERTISEMENT CONTENT */
+.portal-ad-content {
+    position: relative;
+    z-index: 3;
+    flex: 1;
+    min-width: 0;
+    padding: 30px 35px 30px 10px;
+    color: #ffffff;
+
+    animation: nacpasiAdFade 0.55s ease both;
+}
+
+.portal-ad-copy {
+    max-width: 520px;
+}
+
+/* KICKER */
+.portal-ad-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 13px;
+
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* LIVE DOT */
+.portal-ad-live-dot {
+    width: 8px;
+    height: 8px;
+    display: inline-block;
+    border-radius: 50%;
+    background: #a9ffce;
+    box-shadow: 0 0 12px #a9ffce;
+
+    animation: nacpasiPulse 1.7s infinite;
+}
+
+/* AD LOGO */
+.portal-ad-logo {
+    display: block;
+    width: auto;
+    max-width: 105px;
+    height: 36px;
+    object-fit: contain;
+    object-position: left center;
+    margin-bottom: 12px;
+}
+
+/* TITLE */
+.portal-ad-copy h2 {
+    margin: 0 0 12px;
+    max-width: 480px;
+
+    font-size: clamp(23px, 3vw, 35px);
+    line-height: 1.16;
+    font-weight: 850;
+    letter-spacing: -0.8px;
+    color: #ffffff;
+}
+
+/* MESSAGE */
+.portal-ad-copy p {
+    margin: 0;
+    max-width: 440px;
+
+    font-size: 14px;
+    line-height: 1.8;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+/* CTA BUTTON */
+.portal-ad-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    margin-top: 20px;
+    padding: 11px 21px;
+
+    border-radius: 9px;
+    background: #ffffff;
+    color: #087a49;
+
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 800;
+
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.12);
+    transition: all 0.25s ease;
+}
+
+.portal-ad-cta:hover {
+    background: #e9fff1;
+    color: #05663b;
+    transform: translateY(-2px);
+}
+
+/* DOT NAVIGATION */
+.portal-ad-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.portal-ad-dots button {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+
+    background: #b9d8c8;
+    cursor: pointer;
+
+    transition:
+        width 0.3s ease,
+        background 0.3s ease,
+        box-shadow 0.3s ease;
+}
+
+.portal-ad-dots button.active {
+    width: 25px;
+    background: #07834c;
+    box-shadow: 0 0 8px rgba(7, 131, 76, 0.25);
+}
+
+.portal-ad-dots button:hover {
+    background: #07834c;
+}
+
+.portal-ad-dots button:focus-visible {
+    outline: 2px solid #07834c;
+    outline-offset: 4px;
+}
+
+/* SLIDE ANIMATION */
+@keyframes nacpasiAdFade {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes nacpasiPulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.5;
+        transform: scale(0.8);
+    }
+}
+
+/* =========================================
+   TABLET RESPONSIVE
+========================================= */
+
+@media (max-width: 768px) {
+    .portal-advertisements {
+        margin: 20px auto;
+    }
+
+    .portal-ad-card {
+        min-height: 205px;
+        border-radius: 17px;
+    }
+
+    .portal-ad-person {
+        flex-basis: 38%;
+    }
+
+    .portal-ad-person img {
+        height: 215px;
+        max-width: 100%;
+    }
+
+    .portal-ad-content {
+        padding: 22px 17px 22px 5px;
+    }
+
+    .portal-ad-copy h2 {
+        font-size: 23px;
+    }
+
+    .portal-ad-copy p {
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .portal-ad-cta {
+        margin-top: 13px;
+        padding: 9px 15px;
+        font-size: 11px;
+    }
+}
+
+/* =========================================
+   MOBILE RESPONSIVE
+========================================= */
+
+@media (max-width: 480px) {
+    .portal-advertisements {
+        margin: 16px auto;
+    }
+
+    .portal-ad-card {
+        min-height: 170px;
+        border-radius: 15px;
+    }
+
+    .portal-ad-person {
+        flex: 0 0 36%;
+    }
+
+    .portal-ad-person img {
+        width: 100%;
+        height: 180px;
+        object-fit: contain;
+        object-position: center bottom;
+    }
+
+    .portal-ad-content {
+        padding: 17px 12px 17px 2px;
+    }
+
+    .portal-ad-kicker {
+        font-size: 8px;
+        letter-spacing: 0.8px;
+        gap: 5px;
+        margin-bottom: 9px;
+    }
+
+    .portal-ad-live-dot {
+        width: 6px;
+        height: 6px;
+    }
+
+    .portal-ad-logo {
+        max-width: 75px;
+        height: 27px;
+        margin-bottom: 8px;
+    }
+
+    .portal-ad-copy h2 {
+        font-size: 18px;
+        line-height: 1.2;
+        letter-spacing: -0.4px;
+        margin-bottom: 7px;
+    }
+
+    .portal-ad-copy p {
+        font-size: 10px;
+        line-height: 1.5;
+    }
+
+    .portal-ad-cta {
+        padding: 8px 11px;
+        margin-top: 11px;
+        font-size: 10px;
+        border-radius: 7px;
+    }
+
+    .portal-ad-dots {
+        margin-top: 11px;
+        gap: 7px;
+    }
+
+    .portal-ad-dots button {
+        width: 7px;
+        height: 7px;
+    }
+
+    .portal-ad-dots button.active {
+        width: 21px;
+    }
+}
+
+/* VERY SMALL PHONES */
+@media (max-width: 360px) {
+    .portal-ad-card {
+        min-height: 155px;
+    }
+
+    .portal-ad-person {
+        flex-basis: 34%;
+    }
+
+    .portal-ad-person img {
+        height: 165px;
+    }
+
+    .portal-ad-content {
+        padding-right: 9px;
+    }
+
+    .portal-ad-copy h2 {
+        font-size: 16px;
+    }
+
+    .portal-ad-copy p {
+        font-size: 9px;
+    }
+
+    .portal-ad-kicker {
+        font-size: 7px;
+    }
+}
+
+/* ACCESSIBILITY */
+@media (prefers-reduced-motion: reduce) {
+    .portal-ad-card *,
+    .portal-ad-card *::before,
+    .portal-ad-card *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+
+    .portal-ad-live-dot {
+        animation: none;
+    }
+}
+/* ADVERTISEMENT HEADER */
+.portal-ad-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.portal-ad-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #218653;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+}
+
+.portal-advertise-here {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border: 1px solid rgba(33, 134, 83, .2);
+    border-radius: 30px;
+    background: #ffffff;
+    color: #218653;
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+    box-shadow: 0 4px 14px rgba(20, 90, 55, .08);
+    transition: all .25s ease;
+}
+
+.portal-advertise-here:hover {
+    background: #218653;
+    color: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 7px 18px rgba(33, 134, 83, .2);
+}
+
+.portal-advertise-here span {
+    font-size: 15px;
+}
+
+@media (max-width: 480px) {
+    .portal-advertise-here {
+        padding: 8px 11px;
+        font-size: 10px;
+    }
+
+    .portal-ad-header {
+        gap: 6px;
+    }
+}

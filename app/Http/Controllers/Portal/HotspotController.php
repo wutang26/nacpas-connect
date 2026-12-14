@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Models\Site;
+use App\Models\Advertisement;
 use App\Models\NetworkIntegration;
 use App\Models\WifiPortalContext;
 use App\Services\Network\NetworkCommandService;
@@ -40,6 +41,20 @@ class HotspotController extends Controller
                 'upload_speed_kbps',
                 'data_limit_bytes',
                 'device_limit',
+            ]);
+
+        // Load only published, active ads scheduled for this portal site.
+        $advertisements = Advertisement::query()
+            ->forPortalSite($site)
+            ->get([
+                'id',
+                'title',
+                'message',
+                'image_path',
+                'logo_path',
+                'image_alt',
+                'cta_text',
+                'destination_url',
             ]);
 
         // Route Omada redirects directly to Omada context capture.
@@ -96,6 +111,7 @@ class HotspotController extends Controller
                 'district' => $site->district,
             ],
             'packages' => $packages,
+            'advertisements' => $advertisements,
             'contextToken' => $contextToken,
             'contextProvider' => $contextProvider,
         ]);

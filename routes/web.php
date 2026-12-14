@@ -18,9 +18,11 @@ use App\Http\Controllers\Admin\DeviceAssetController;
 use App\Http\Controllers\Admin\NetworkConnectionController;
 use App\Http\Controllers\Admin\OrganizationController;
 use App\Http\Controllers\Admin\SiteController;
+use App\Http\Controllers\Admin\AdvertisementController;
 use App\Http\Controllers\Admin\SaasPlanController;
 use App\Http\Controllers\Admin\OrganizationSubscriptionController;
 use App\Http\Controllers\Admin\SaasPaymentController;
+use App\Http\Controllers\Admin\FastLipaCollectionController;
 use App\Http\Controllers\Admin\CaptivePortalSessionController;
 use App\Http\Controllers\Admin\VoucherBatchController;
 use App\Http\Controllers\VoucherPrintController;
@@ -30,6 +32,7 @@ use App\Http\Controllers\Admin\VoucherReportController;
 use App\Http\Controllers\Admin\VoucherDashboardController;
 use App\Http\Controllers\Agent\VoucherAgentDashboardController;
 use App\Http\Controllers\Admin\ReportsController;
+use App\Http\Controllers\PublicAdvertisementController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\Organization;
@@ -528,6 +531,23 @@ Route::middleware(['auth', 'verified'])
     ->get('/network-integrations/mikrotik', [NetworkConnectionController::class, 'mikrotikIndex'])
     ->name('network-integrations.mikrotik');
 
+Route::middleware(['auth', 'verified', 'permission:network.management.view'])
+    ->get('/network-management/routeros-agent', [\App\Http\Controllers\Admin\NetworkOperationsController::class, 'routerOsAgent'])
+    ->name('network-operations.routeros-agent');
+
+Route::middleware(['auth', 'verified', 'permission:network.management.view'])
+    ->get('/network-management/hotspot', [\App\Http\Controllers\Admin\NetworkOperationsController::class, 'hotspot'])
+    ->name('network-operations.hotspot');
+
+Route::middleware(['auth', 'verified', 'permission:network.management.view'])
+    ->get('/network-management/sms', [\App\Http\Controllers\Admin\NetworkOperationsController::class, 'sms'])
+    ->name('network-operations.sms');
+
+Route::middleware(['auth', 'verified', 'permission:network.management.view'])
+    ->get('/network-management/online-users', [\App\Http\Controllers\Admin\NetworkOperationsController::class, 'onlineUsers'])
+    ->name('network-operations.online-users');
+
+
 /*
 |--------------------------------------------------------------------------
 | Network Connection Monitor
@@ -760,6 +780,22 @@ Route::middleware(['auth', 'verified'])
 
 /*
 |--------------------------------------------------------------------------
+| FastLipa Collections
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'verified'])
+    ->prefix('finance/fastlipa/collections')
+    ->name('fastlipa.collections.')
+    ->controller(FastLipaCollectionController::class)
+    ->group(function () {
+        Route::get('/', 'index')
+            ->middleware('permission:platform.payments.view')
+            ->name('index');
+    });
+
+/*
+|--------------------------------------------------------------------------
 | Captive Portal Session Monitoring
 |--------------------------------------------------------------------------
 */
@@ -860,6 +896,62 @@ Route::middleware(['auth', 'verified'])
 
 /*
 |--------------------------------------------------------------------------
+| Advertisement Management
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'verified'])
+    ->prefix('advertisements')
+    ->name('advertisements.')
+    ->controller(AdvertisementController::class)
+    ->group(function () {
+
+        Route::get('/', 'index')
+            ->middleware('permission:advertising.view')
+            ->name('index');
+
+        Route::get('/create', 'create')
+            ->middleware('permission:advertising.submit')
+            ->name('create');
+
+        Route::post('/', 'store')
+            ->middleware('permission:advertising.submit')
+            ->name('store');
+
+        Route::post('/{advertisement}/assign', 'assign')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.manage')
+            ->name('assign');
+
+        Route::post('/{advertisement}/review', 'review')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.review')
+            ->name('review');
+
+        Route::post('/{advertisement}/approve', 'approve')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.approve')
+            ->name('approve');
+
+        Route::post('/{advertisement}/publish', 'publish')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.publish')
+            ->name('publish');
+
+        Route::post('/{advertisement}/reject', 'reject')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.review')
+            ->name('reject');
+
+        Route::post('/{advertisement}/deactivate', 'deactivate')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.publish')
+            ->name('deactivate');
+    });
+
+
+/*
+|--------------------------------------------------------------------------
 | Voucher Agent Portal
 |--------------------------------------------------------------------------
 */
@@ -915,5 +1007,23 @@ Route::middleware(['auth', 'verified'])
 Route::get('/reports', [ReportsController::class, 'index'])
     ->middleware(['auth', 'verified', 'permission:platform.reports.view'])
     ->name('reports.index');
+
+/*
+|--------------------------------------------------------------------------
+| Public Advertisement Applications
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware('throttle:5,1')
+    ->prefix('advertise')
+    ->name('advertisements.public.')
+    ->controller(PublicAdvertisementController::class)
+    ->group(function () {
+        Route::get('/', 'create')
+            ->name('create');
+
+        Route::post('/', 'store')
+            ->name('store');
+    });
 
 require __DIR__.'/auth.php';
