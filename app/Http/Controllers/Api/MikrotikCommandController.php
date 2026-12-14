@@ -764,6 +764,7 @@ class MikrotikCommandController extends Controller
                     && ($response['disconnected'] ?? false) === true
                     && ($response['session_active'] ?? true) === false
                     && ($response['hotspot_user_removed'] ?? false) === true
+                    && ($response['mac_cookie_removed'] ?? false) === true
                     && $actualMac !== ''
                     && hash_equals($expectedMac, $actualMac)
                     && $expectedIp !== ''

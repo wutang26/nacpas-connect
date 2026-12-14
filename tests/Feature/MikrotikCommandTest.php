@@ -675,6 +675,7 @@ class MikrotikCommandTest extends TestCase
                     'disconnected' => true,
                     'session_active' => false,
                     'hotspot_user_removed' => true,
+                    'mac_cookie_removed' => true,
                     'client_mac' => 'AA:BB:CC:DD:EE:01',
                     'client_ip' => '192.168.10.100',
                     'router_session_id' => 'hotspot-session-disconnect-001',
@@ -697,7 +698,23 @@ class MikrotikCommandTest extends TestCase
 
     public function test_disconnect_ack_rejects_when_hotspot_user_removal_is_not_reported(): void
     {
-        $this->assertDisconnectAckCannotRevokeCredential([]);
+        $this->assertDisconnectAckCannotRevokeCredential([
+            'hotspot_user_removed' => null,
+        ]);
+    }
+
+    public function test_disconnect_ack_rejects_when_mac_cookie_was_not_removed(): void
+    {
+        $this->assertDisconnectAckCannotRevokeCredential([
+            'mac_cookie_removed' => false,
+        ]);
+    }
+
+    public function test_disconnect_ack_rejects_when_mac_cookie_removal_is_not_reported(): void
+    {
+        $this->assertDisconnectAckCannotRevokeCredential([
+            'mac_cookie_removed' => null,
+        ]);
     }
 
     public function test_disconnect_ack_rejects_when_router_session_id_does_not_match_stored_session(): void
@@ -737,10 +754,18 @@ class MikrotikCommandTest extends TestCase
         $response = array_merge([
             'disconnected' => true,
             'session_active' => false,
+            'hotspot_user_removed' => true,
+            'mac_cookie_removed' => true,
             'client_mac' => 'AA:BB:CC:DD:EE:01',
             'client_ip' => '192.168.10.100',
             'router_session_id' => 'hotspot-session-disconnect-negative',
         ], $extraResponse);
+
+        foreach (['hotspot_user_removed', 'mac_cookie_removed'] as $proofKey) {
+            if (array_key_exists($proofKey, $extraResponse) && $extraResponse[$proofKey] === null) {
+                unset($response[$proofKey]);
+            }
+        }
 
         $this->withToken($fixture['token'])
             ->postJson('/api/mikrotik/commands/ack', [
@@ -793,6 +818,7 @@ class MikrotikCommandTest extends TestCase
                     'disconnected' => true,
                     'session_active' => false,
                     'hotspot_user_removed' => true,
+                    'mac_cookie_removed' => true,
                     'client_mac' => 'AA:BB:CC:DD:EE:01',
                     'client_ip' => '192.168.10.100',
                     'router_session_id' => 'hotspot-session-disconnect-001',

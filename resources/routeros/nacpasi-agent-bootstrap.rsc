@@ -241,12 +241,12 @@
                 :error "Missing stored RouterOS active session ID."
             }
 
-            # Match the stored internal ID first, then verify its identity.
+            # First validate the stored session identity without changing router state.
             :local activeIds [/ip hotspot active find]
+            :local storedSessionFound false
 
             :foreach activeId in=$activeIds do={
                 :if ($activeId = $routerSessionId) do={
-
                     :local activeUser [/ip hotspot active get $activeId user]
                     :local activeMac [/ip hotspot active get $activeId mac-address]
                     :local activeIp [/ip hotspot active get $activeId address]
@@ -255,8 +255,38 @@
                         :error "Stored RouterOS session ID belongs to a different client."
                     }
 
-                    /ip hotspot active remove $activeId
+                    :set storedSessionFound true
                 }
+            }
+
+            # Preflight: reject any other active session for this exact MAC/IP
+            # before deleting cookies or changing HotSpot state.
+            :local matchingActiveIds [/ip hotspot active find where user=$mac and address=$ip and mac-address=$mac]
+            :foreach matchingActiveId in=$matchingActiveIds do={
+                :if ($matchingActiveId != $routerSessionId) do={
+                    :error "A different active session exists for this client; refusing partial disconnect."
+                }
+            }
+
+            :if (($storedSessionFound = false) && ([:len $matchingActiveIds] > 0)) do={
+                :error "Stored session is absent but another matching session exists."
+            }
+
+            # Only after identity validation, remove cookies for this exact MAC.
+            :local cookieIds [/ip hotspot cookie find where mac-address=$mac]
+            :foreach cookieId in=$cookieIds do={
+                /ip hotspot cookie remove $cookieId
+            }
+
+            :local remainingCookies [/ip hotspot cookie find where mac-address=$mac]
+            :if ([:len $remainingCookies] > 0) do={
+                :error "Matching HotSpot MAC-cookie remains; refusing disconnect ACK."
+            }
+
+            # Remove the validated active session. If already absent, continue
+            # only if no other matching active session remains.
+            :if ($storedSessionFound = true) do={
+                /ip hotspot active remove $routerSessionId
             }
 
             # If the stored session was already absent, allow idempotency only
@@ -294,6 +324,7 @@
             :set ($proof->"disconnected") true
             :set ($proof->"session_active") false
             :set ($proof->"hotspot_user_removed") true
+            :set ($proof->"mac_cookie_removed") true
             :set ($proof->"router_session_id") $routerSessionId
             :set ($proof->"client_mac") $mac
             :set ($proof->"client_ip") $ip
