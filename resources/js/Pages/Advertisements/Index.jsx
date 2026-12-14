@@ -321,7 +321,7 @@ export default function Index({
                                                     <div className="ad-title-cell">
                                                         {advertisement.image_path ? (
                                                             <img
-                                                                src={`/storage/${advertisement.image_path}`}
+                                                                src={advertisement.image_url}
                                                                 alt={advertisement.image_alt || advertisement.title}
                                                             />
                                                         ) : (

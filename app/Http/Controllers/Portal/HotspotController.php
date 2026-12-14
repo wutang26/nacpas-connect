@@ -11,6 +11,7 @@ use App\Services\Network\NetworkCommandService;
 use InvalidArgumentException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -55,7 +56,18 @@ class HotspotController extends Controller
                 'image_alt',
                 'cta_text',
                 'destination_url',
-            ]);
+            ])
+            ->map(function ($advertisement) {
+                $advertisement->image_url = $advertisement->image_path
+                    ? Storage::disk('public')->url($advertisement->image_path)
+                    : null;
+
+                $advertisement->logo_url = $advertisement->logo_path
+                    ? Storage::disk('public')->url($advertisement->logo_path)
+                    : null;
+
+                return $advertisement;
+            });
 
         // Route Omada redirects directly to Omada context capture.
         // This avoids unnecessary MikroTik database recovery queries

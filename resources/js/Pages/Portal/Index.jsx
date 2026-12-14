@@ -243,9 +243,7 @@ function AdvertisementCarousel({ advertisements = [] }) {
 
     if (!activeAd) return null;
 
-    const logoPath = activeAd.logo_path
-        ? `/storage/${String(activeAd.logo_path).replace(/^\/+/, '')}`
-        : null;
+    const logoPath = activeAd.logo_url || null;
 
     const destinationUrl =
         typeof activeAd.destination_url === 'string' &&
@@ -897,14 +895,14 @@ export default function Index({
                             voucher yako kujiunga na huduma yetu ya internet.
                         </p>
 
-                        <div className="site-location">
+                        {/* <div className="site-location">
                             <span>⌖</span>
                             <strong>{site.name}</strong>
 
                             {site.region && (
                                 <span>· {site.region}</span>
                             )}
-                        </div>
+                        </div> */}
                     </section>
 
                     {/* DATABASE-DRIVEN ADVERTISEMENTS */}

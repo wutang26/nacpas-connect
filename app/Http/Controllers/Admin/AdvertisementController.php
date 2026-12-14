@@ -249,7 +249,18 @@ class AdvertisementController extends Controller
             )
             ->latest()
             ->paginate(15)
-            ->withQueryString();
+            ->withQueryString()
+            ->through(function ($advertisement) {
+                $advertisement->image_url = $advertisement->image_path
+                    ? Storage::disk('public')->url($advertisement->image_path)
+                    : null;
+
+                $advertisement->logo_url = $advertisement->logo_path
+                    ? Storage::disk('public')->url($advertisement->logo_path)
+                    : null;
+
+                return $advertisement;
+            });
 
         return Inertia::render('Advertisements/Index', [
             'advertisements' => $advertisements,
@@ -399,7 +410,7 @@ class AdvertisementController extends Controller
         //     : null;
 
                 $imagePaths = collect($request->file('images', []))
-            ->map(fn ($image) => $image->store('advertisements', 'public'))
+            ->map(fn ($image) => $image->store('nacpasi/advertisements', 'public'))
             ->values()
             ->all();
 
@@ -408,7 +419,7 @@ class AdvertisementController extends Controller
         $imagePath = $imagePaths[0] ?? null;
 
         $logoPath = $request->file('logo')
-            ? $request->file('logo')->store('advertisements/logos', 'public')
+            ? $request->file('logo')->store('nacpasi/advertisements/logos', 'public')
             : null;
 
         // Advertisement::create([

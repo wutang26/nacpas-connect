@@ -93,7 +93,7 @@ class PublicAdvertisementController extends Controller
 
         try {
             $imagePath = $request->file('image')
-                ->store('advertisements', 'public');
+                ->store('nacpasi/advertisements', 'public');
 
             if (!$imagePath) {
                 throw new \RuntimeException(
@@ -107,7 +107,7 @@ class PublicAdvertisementController extends Controller
 
             if ($request->hasFile('logo')) {
                 $logoPath = $request->file('logo')
-                    ->store('advertisements/logos', 'public');
+                    ->store('nacpasi/advertisements/logos', 'public');
 
                 if (!$logoPath) {
                     throw new \RuntimeException(
