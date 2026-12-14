@@ -887,10 +887,10 @@ export default function Index({
                             KARIBU KWENYE WIFI
                         </span>
 
-                        <h1>
+                        {/* <h1>
                             Internet yako,
                             <span> kwa urahisi zaidi.</span>
-                        </h1>
+                        </h1> */}
 
                         <p>
                             Chagua kifurushi unachokipenda au tumia
