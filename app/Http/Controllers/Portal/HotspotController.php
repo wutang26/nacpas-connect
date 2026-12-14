@@ -58,16 +58,27 @@ class HotspotController extends Controller
                 'destination_url',
             ])
             ->map(function ($advertisement) {
-                $advertisement->image_url = $advertisement->image_path
-                    ? Storage::disk('public')->url($advertisement->image_path)
-                    : null;
+            $imagePaths = is_array($advertisement->images)
+                ? array_values(array_filter($advertisement->images))
+                : [];
 
-                $advertisement->logo_url = $advertisement->logo_path
-                    ? Storage::disk('public')->url($advertisement->logo_path)
-                    : null;
+            if (empty($imagePaths) && $advertisement->image_path) {
+                $imagePaths = [$advertisement->image_path];
+            }
 
-                return $advertisement;
-            });
+            $advertisement->images_url = collect($imagePaths)
+                ->map(fn ($path) => Storage::disk('public')->url($path))
+                ->values()
+                ->all();
+
+            $advertisement->image_url = $advertisement->images_url[0] ?? null;
+
+            $advertisement->logo_url = $advertisement->logo_path
+                ? Storage::disk('public')->url($advertisement->logo_path)
+                : null;
+
+            return $advertisement;
+        });
 
         // Route Omada redirects directly to Omada context capture.
         // This avoids unnecessary MikroTik database recovery queries

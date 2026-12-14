@@ -60,7 +60,59 @@ const isValidVoucherCode = (value) => {
 };
 
 
-// function AdvertisementCarousel({ advertisements = [] }) {
+// 
+function AdvertisementProductImages({ images = [] }) {
+    const validImages = Array.isArray(images)
+        ? images.filter(Boolean)
+        : [];
+
+    const [imageIndex, setImageIndex] = useState(0);
+
+    useEffect(() => {
+        setImageIndex(0);
+    }, [images]);
+
+    useEffect(() => {
+        if (validImages.length <= 1) return undefined;
+
+        const timer = window.setInterval(() => {
+            setImageIndex(current =>
+                (current + 1) % validImages.length
+            );
+        }, 3000);
+
+        return () => window.clearInterval(timer);
+    }, [validImages.length]);
+
+    if (validImages.length === 0) return null;
+
+    return (
+        <div className="portal-ad-product-slider">
+            <img
+                key={validImages[imageIndex]}
+                src={validImages[imageIndex]}
+                alt={`Bidhaa ${imageIndex + 1}`}
+                className="portal-ad-product-image"
+            />
+
+            {validImages.length > 1 && (
+                <div className="portal-ad-product-dots">
+                    {validImages.map((image, index) => (
+                        <button
+                            key={`${image}-${index}`}
+                            type="button"
+                            className={index === imageIndex ? 'active' : ''}
+                            onClick={() => setImageIndex(index)}
+                            aria-label={`Onyesha picha ${index + 1}`}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function AdvertisementCarousel({ advertisements = [] }) {
 //     const [activeIndex, setActiveIndex] = useState(0);
 
 //     useEffect(() => {
@@ -298,14 +350,15 @@ function AdvertisementCarousel({ advertisements = [] }) {
                             NACPASI CONNECT · MATANGAZO
                         </span>
 
-                        {logoPath && (
-                            <img
-                                className="portal-ad-logo"
-                                src={logoPath}
-                                alt="Logo ya tangazo"
-                                loading="lazy"
-                            />
-                        )}
+                        <AdvertisementProductImages
+                            images={
+                                activeAd.images_url?.length
+                                    ? activeAd.images_url
+                                    : activeAd.image_url
+                                        ? [activeAd.image_url]
+                                        : []
+                            }
+                        />
 
                         <h2>
                             {activeAd.title || 'Tangazo la NACPASI Connect'}

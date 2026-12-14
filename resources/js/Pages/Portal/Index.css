@@ -2203,3 +2203,72 @@
         gap: 6px;
     }
 }
+
+/* PRODUCT IMAGE SLIDER - NACPASI BANNER */
+.portal-ad-product-slider {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 105px;
+    height: 36px;
+    margin-bottom: 12px;
+    overflow: hidden;
+    border-radius: 11px;
+    background: #ffffff;
+    box-shadow: 0 4px 14px rgba(18, 61, 43, .09);
+}
+
+.portal-ad-product-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 3px;
+    animation: nacpasiProductFade .45s ease both;
+}
+
+.portal-ad-product-dots {
+    position: absolute;
+    bottom: 3px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+}
+
+.portal-ad-product-dots button {
+    width: 5px;
+    height: 5px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(18, 61, 43, .35);
+    cursor: pointer;
+}
+
+.portal-ad-product-dots button.active {
+    width: 12px;
+    border-radius: 5px;
+    background: #168653;
+}
+
+@keyframes nacpasiProductFade {
+    from {
+        opacity: 0;
+        transform: scale(.96);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (max-width: 480px) {
+    .portal-ad-product-slider {
+        width: 75px;
+        height: 27px;
+        margin-bottom: 8px;
+    }
+}
