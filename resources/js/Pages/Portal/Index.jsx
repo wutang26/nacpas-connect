@@ -212,6 +212,30 @@ const isValidVoucherCode = (value) => {
 
 function AdvertisementCarousel({ advertisements = [] }) {
     const [activeIndex, setActiveIndex] = useState(0);
+    const [imageIndex, setImageIndex] = useState(0);
+
+    const productImages = Array.isArray(advertisements[activeIndex]?.images_url)
+        ? advertisements[activeIndex].images_url.filter(Boolean)
+        : [];
+
+    const fallbackImage = advertisements[activeIndex]?.image_url;
+    const imagesToShow = productImages.length
+        ? productImages
+        : (fallbackImage ? [fallbackImage] : []);
+
+    useEffect(() => {
+        setImageIndex(0);
+    }, [activeIndex]);
+
+    useEffect(() => {
+        if (imagesToShow.length <= 1) return undefined;
+
+        const timer = window.setInterval(() => {
+            setImageIndex(current => (current + 1) % imagesToShow.length);
+        }, 3000);
+
+        return () => window.clearInterval(timer);
+    }, [activeIndex, imagesToShow.length]);
 
     // Hakikisha slide iliyochaguliwa ipo kwenye matangazo yaliyopo.
     useEffect(() => {
@@ -298,14 +322,36 @@ function AdvertisementCarousel({ advertisements = [] }) {
                             NACPASI CONNECT · MATANGAZO
                         </span>
 
-                        {logoPath && (
+                        {imagesToShow.length > 0 ? (
+                            <div className="portal-ad-product-slider">
+                                <img
+                                    src={imagesToShow[imageIndex % imagesToShow.length]}
+                                    alt={activeAd.title || 'Picha ya bidhaa'}
+                                    className="portal-ad-product-image"
+                                    loading="lazy"
+                                />
+                                {imagesToShow.length > 1 && (
+                                    <div className="portal-ad-product-dots">
+                                        {imagesToShow.map((image, index) => (
+                                            <button
+                                                key={`${image}-${index}`}
+                                                type="button"
+                                                className={index === imageIndex ? 'active' : ''}
+                                                onClick={() => setImageIndex(index)}
+                                                aria-label={`Picha ${index + 1}`}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        ) : logoPath ? (
                             <img
                                 className="portal-ad-logo"
                                 src={logoPath}
                                 alt="Logo ya tangazo"
                                 loading="lazy"
                             />
-                        )}
+                        ) : null}
 
                         <h2>
                             {activeAd.title || 'Tangazo la NACPASI Connect'}
@@ -356,7 +402,6 @@ function AdvertisementCarousel({ advertisements = [] }) {
         </section>
     );
 }
-
 export default function Index({
     site,
     packages = [],
