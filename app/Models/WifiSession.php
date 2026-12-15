@@ -20,6 +20,7 @@ class WifiSession extends Model
         'external_session_id',
         'started_at',
         'expires_at',
+        'provisioning_expires_at',
         'ended_at',
         'bytes_in',
         'bytes_out',
@@ -31,6 +32,7 @@ class WifiSession extends Model
         return [
             'started_at' => 'datetime',
             'expires_at' => 'datetime',
+            'provisioning_expires_at' => 'datetime',
             'ended_at' => 'datetime',
             'bytes_in' => 'integer',
             'bytes_out' => 'integer',

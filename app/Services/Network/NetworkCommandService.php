@@ -422,6 +422,30 @@ class NetworkCommandService
         $expiresAt = $session->expires_at;
         $subscriptionExpiresAt = $subscription?->expires_at;
 
+        // A newly paid FastLipa subscription remains pending until
+        // the router confirms authorization. Give RouterOS the purchased
+        // package duration, never the shorter provisioning lease.
+        if (
+            $commandType === 'authorize_client' &&
+            ! $expiresAt &&
+            $subscription &&
+            $subscription->status === 'pending'
+        ) {
+            if (
+                ! $session->provisioning_expires_at ||
+                ! $session->provisioning_expires_at->isFuture() ||
+                (int) $subscription->duration_minutes <= 0
+            ) {
+                throw new InvalidArgumentException(
+                    'Pending FastLipa session has no valid provisioning lease or package duration.'
+                );
+            }
+
+            $expiresAt = now()->addMinutes(
+                (int) $subscription->duration_minutes
+            );
+        }
+
         // Never grant access beyond either the WiFi session or subscription.
         if (
             $subscriptionExpiresAt &&

@@ -92,8 +92,14 @@ class PublicAdvertisementController extends Controller
         $storedFiles = [];
 
         try {
-            $imagePath = $request->file('image')
-                ->store('nacpasi/advertisements', 'public');
+            $imageOptimizer = app(\App\Services\AdvertisementImageOptimizer::class);
+
+            $imagePath = $imageOptimizer->store(
+                $request->file('image'),
+                'nacpasi/advertisements',
+                1280,
+                80
+            );
 
             if (!$imagePath) {
                 throw new \RuntimeException(
@@ -106,8 +112,12 @@ class PublicAdvertisementController extends Controller
             $logoPath = null;
 
             if ($request->hasFile('logo')) {
-                $logoPath = $request->file('logo')
-                    ->store('nacpasi/advertisements/logos', 'public');
+                $logoPath = $imageOptimizer->store(
+                    $request->file('logo'),
+                    'nacpasi/advertisements/logos',
+                    512,
+                    82
+                );
 
                 if (!$logoPath) {
                     throw new \RuntimeException(

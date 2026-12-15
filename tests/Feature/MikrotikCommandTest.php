@@ -180,6 +180,36 @@ class MikrotikCommandTest extends TestCase
         ));
     }
 
+    public function test_expired_fastlipa_provisioning_lease_is_not_sent_to_router(): void
+    {
+        $fixture = $this->createProvisioningFixture();
+
+        $fixture['subscription']->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $fixture['session']->update([
+            'provisioning_expires_at' => now()->subMinute(),
+        ]);
+
+        $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/poll')
+            ->assertOk()
+            ->assertJsonPath('command', null);
+
+        $this->assertSame('failed', $fixture['command']->fresh()->status);
+        $this->assertSame(0, $fixture['command']->fresh()->attempts);
+        $this->assertSame('failed', $fixture['credential']->fresh()->status);
+        $this->assertNotNull($fixture['credential']->fresh()->revoked_at);
+        $this->assertSame(
+            'failed',
+            $fixture['context']->fresh()->authorization_status
+        );
+    }
+
     public function test_provisioning_poll_uses_mac_auth_without_delivering_a_password(): void
     {
         $fixture = $this->createProvisioningFixture();
@@ -902,6 +932,74 @@ class MikrotikCommandTest extends TestCase
     }
 
 
+
+    public function test_expired_pending_provisioning_session_is_cleaned_up_by_scheduler(): void
+    {
+        $fixture = $this->createProvisioningFixture();
+
+        $fixture['subscription']->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $fixture['session']->update([
+            'status' => 'pending',
+            'expires_at' => null,
+            'provisioning_expires_at' => now()->subMinute(),
+            'ended_at' => null,
+        ]);
+
+        $this->artisan('wifi-sessions:expire', ['--limit' => 10])
+            ->assertExitCode(0);
+
+        $this->assertSame('expired', $fixture['session']->fresh()->status);
+        $this->assertNotNull($fixture['session']->fresh()->ended_at);
+
+        $this->assertSame('failed', $fixture['command']->fresh()->status);
+        $this->assertSame('failed', $fixture['credential']->fresh()->status);
+        $this->assertNotNull($fixture['credential']->fresh()->revoked_at);
+        $this->assertSame(
+            'failed',
+            $fixture['context']->fresh()->authorization_status
+        );
+    }
+
+    public function test_expired_pending_session_is_not_cleaned_when_authorization_outcome_is_unknown(): void
+    {
+        $fixture = $this->createProvisioningFixture();
+
+        $fixture['subscription']->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $fixture['session']->update([
+            'status' => 'pending',
+            'expires_at' => null,
+            'provisioning_expires_at' => now()->subMinute(),
+            'ended_at' => null,
+        ]);
+
+        $authorization = $this->createAuthorizeCommand($fixture);
+        $authorization->update(['status' => 'unknown']);
+
+        $this->artisan('wifi-sessions:expire', ['--limit' => 10])
+            ->assertExitCode(0);
+
+        $this->assertSame('pending', $fixture['session']->fresh()->status);
+        $this->assertNull($fixture['session']->fresh()->ended_at);
+        $this->assertSame('pending', $fixture['credential']->fresh()->status);
+        $this->assertNull($fixture['credential']->fresh()->revoked_at);
+        $this->assertSame(
+            'queued',
+            $fixture['context']->fresh()->authorization_status
+        );
+        $this->assertSame('unknown', $authorization->fresh()->status);
+    }
 
     public function test_expired_mikrotik_session_queues_disconnect_and_is_idempotent(): void
     {

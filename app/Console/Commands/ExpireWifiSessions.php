@@ -3,9 +3,13 @@
 namespace App\Console\Commands;
 
 use App\Models\NetworkCommand;
+use App\Models\WifiPortalContext;
 use App\Models\WifiSession;
-use App\Services\Network\NetworkCommandService;
+use App\Models\WifiSessionCredential;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+use App\Services\Network\NetworkCommandService;
 use Throwable;
 
 class ExpireWifiSessions extends Command
@@ -23,6 +27,111 @@ class ExpireWifiSessions extends Command
         $queued = 0;
         $skipped = 0;
         $errors = 0;
+        $cleanedPending = 0;
+
+        // Expire pending provisioning sessions only when there is no
+        // authorization command whose router outcome is uncertain or
+        // already confirmed. Never assume an unknown command did nothing.
+        WifiSession::query()
+            ->where('status', 'pending')
+            ->whereNull('ended_at')
+            ->whereNotNull('provisioning_expires_at')
+            ->where('provisioning_expires_at', '<=', $now)
+            ->whereDoesntHave('networkCommands', function ($query) {
+                $query
+                    ->where('command_type', 'authorize_client')
+                    ->whereIn('status', ['processing', 'unknown', 'succeeded']);
+            })
+            ->orderBy('id')
+            ->limit($limit)
+            ->get()
+            ->each(function (WifiSession $session) use (&$cleanedPending, &$errors) {
+                try {
+                    DB::transaction(function () use ($session, &$cleanedPending) {
+                        $lockedSession = WifiSession::query()
+                            ->whereKey($session->id)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (
+                            ! $lockedSession
+                            || $lockedSession->status !== 'pending'
+                            || $lockedSession->ended_at !== null
+                            || ! $lockedSession->provisioning_expires_at
+                            || $lockedSession->provisioning_expires_at->isFuture()
+                        ) {
+                            return;
+                        }
+
+                        $uncertainAuthorization = NetworkCommand::query()
+                            ->where('wifi_session_id', $lockedSession->id)
+                            ->where('command_type', 'authorize_client')
+                            ->whereIn('status', ['processing', 'unknown', 'succeeded'])
+                            ->exists();
+
+                        if ($uncertainAuthorization) {
+                            return;
+                        }
+
+                        $now = now();
+                        $message = 'Provisioning lease expired before router authorization. Reconnect and complete a fresh verified portal flow.';
+
+                        NetworkCommand::query()
+                            ->where('wifi_session_id', $lockedSession->id)
+                            ->whereIn('command_type', [
+                                'provision_hotspot_user',
+                                'authorize_client',
+                            ])
+                            ->where('status', 'pending')
+                            ->update([
+                                'status' => 'failed',
+                                'claim_token' => null,
+                                'claimed_at' => null,
+                                'claim_expires_at' => null,
+                                'error_message' => $message,
+                                'response' => [
+                                    'outcome' => 'failed',
+                                    'reason' => 'provisioning_lease_expired',
+                                ],
+                                'executed_at' => $now,
+                                'updated_at' => $now,
+                            ]);
+
+                        WifiSessionCredential::query()
+                            ->where('wifi_session_id', $lockedSession->id)
+                            ->where('status', 'pending')
+                            ->whereNull('revoked_at')
+                            ->update([
+                                'status' => 'failed',
+                                'revoked_at' => $now,
+                                'updated_at' => $now,
+                            ]);
+
+                        WifiPortalContext::query()
+                            ->where('wifi_session_id', $lockedSession->id)
+                            ->where('authorization_status', 'queued')
+                            ->update([
+                                'authorization_status' => 'failed',
+                                'last_error' => $message,
+                                'updated_at' => $now,
+                            ]);
+
+                        $lockedSession->update([
+                            'status' => 'expired',
+                            'ended_at' => $now,
+                        ]);
+
+                        $cleanedPending++;
+                    });
+                } catch (Throwable $exception) {
+                    $errors++;
+                    report($exception);
+
+                    $this->warn(
+                        "Pending session {$session->id}: {$exception->getMessage()}"
+                    );
+                }
+            });
 
         WifiSession::query()
             ->where('status', 'active')
@@ -96,6 +205,7 @@ class ExpireWifiSessions extends Command
                 }
             });
 
+        $this->info("Pending provisioning sessions expired: {$cleanedPending}");
         $this->info("Disconnect commands pending/processing: {$queued}");
         $this->line("Skipped or already finalized: {$skipped}");
         $this->line("Errors: {$errors}");

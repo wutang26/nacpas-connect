@@ -155,6 +155,80 @@ class MikrotikCommandController extends Controller
                 return null;
             }
 
+            // FastLipa subscriptions remain pending until the router
+            // confirms authorization. Never send their commands after
+            // the temporary provisioning lease has expired.
+            if (in_array($command->command_type, [
+                'provision_hotspot_user',
+                'authorize_client',
+            ], true)) {
+                $session = WifiSession::query()
+                    ->whereKey($command->wifi_session_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $subscription = $session
+                    ? Subscription::query()
+                        ->whereKey($session->subscription_id)
+                        ->lockForUpdate()
+                        ->first()
+                    : null;
+
+                $awaitingFastLipaAuthorization = $session
+                    && $subscription
+                    && $session->status === 'pending'
+                    && $subscription->status === 'pending'
+                    && ! $subscription->starts_at
+                    && ! $subscription->expires_at;
+
+                if (
+                    $awaitingFastLipaAuthorization
+                    && (
+                        ! $session->provisioning_expires_at
+                        || ! $session->provisioning_expires_at->isFuture()
+                        || $session->ended_at !== null
+                    )
+                ) {
+                    $now = now();
+                    $message = 'FastLipa provisioning lease expired before router delivery. Customer must reconnect and complete a fresh verified portal flow.';
+
+                    $command->update([
+                        'status' => 'failed',
+                        'claim_token' => null,
+                        'claimed_at' => null,
+                        'claim_expires_at' => null,
+                        'error_message' => $message,
+                        'response' => [
+                            'outcome' => 'failed',
+                            'reason' => 'fastlipa_provisioning_lease_expired',
+                        ],
+                        'executed_at' => $now,
+                    ]);
+
+                    WifiSessionCredential::query()
+                        ->where('wifi_session_id', $session->id)
+                        ->where('network_integration_id', $integration->id)
+                        ->where('status', 'pending')
+                        ->whereNull('revoked_at')
+                        ->update([
+                            'status' => 'failed',
+                            'revoked_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+
+                    WifiPortalContext::query()
+                        ->where('wifi_session_id', $session->id)
+                        ->where('authorization_status', 'queued')
+                        ->update([
+                            'authorization_status' => 'failed',
+                            'last_error' => $message,
+                            'updated_at' => $now,
+                        ]);
+
+                    return null;
+                }
+            }
+
             $claimToken = bin2hex(random_bytes(32));
             $leaseExpiresAt = now()->addSeconds(90);
 
@@ -809,6 +883,47 @@ class MikrotikCommandController extends Controller
                         ->lockForUpdate()
                         ->first();
 
+                    $now = now();
+
+                    $pendingFastLipa = $session->status === 'pending'
+                        && $subscription
+                        && $subscription->status === 'pending'
+                        && ! $subscription->starts_at
+                        && ! $subscription->expires_at
+                        && $session->provisioning_expires_at
+                        && $session->provisioning_expires_at->isFuture()
+                        && (int) $subscription->duration_minutes > 0;
+
+                    if ($pendingFastLipa) {
+                        $payment = \App\Models\Payment::query()
+                            ->where('subscription_id', $subscription->id)
+                            ->where('provider', 'fastlipa')
+                            ->where('status', 'successful')
+                            ->whereNotNull('paid_at')
+                            ->lockForUpdate()
+                            ->first();
+
+                        $paymentMetadata = $payment?->metadata ?? [];
+
+                        $pendingFastLipa = $payment
+                            && ($paymentMetadata['verified_by_fastlipa'] ?? false) === true;
+                    }
+
+                    if ($pendingFastLipa) {
+                        $packageExpiry = $now->copy()->addMinutes(
+                            (int) $subscription->duration_minutes
+                        );
+
+                        $subscription->update([
+                            'status' => 'active',
+                            'starts_at' => $now,
+                            'expires_at' => $packageExpiry,
+                            'activated_at' => $now,
+                        ]);
+
+                        $subscription->refresh();
+                    }
+
                     $effectiveExpiry = $session->expires_at;
                     $subscriptionExpiry = $subscription?->expires_at;
 
@@ -829,7 +944,9 @@ class MikrotikCommandController extends Controller
                         $session->update([
                             'external_session_id' => $response['router_session_id'],
                             'status' => 'active',
-                            'started_at' => now(),
+                            'started_at' => $now,
+                            'expires_at' => $effectiveExpiry,
+                            'provisioning_expires_at' => null,
                             'ended_at' => null,
                         ]);
 

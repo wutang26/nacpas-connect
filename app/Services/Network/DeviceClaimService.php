@@ -163,10 +163,13 @@ class DeviceClaimService
                 ->lockForUpdate()
                 ->findOrFail($subscription->id);
 
+            $paymentMetadata = $lockedPayment->metadata ?? [];
+
             if (
                 $lockedPayment->provider !== 'fastlipa' ||
                 $lockedPayment->status !== 'successful' ||
-                ! $lockedPayment->paid_at
+                ! $lockedPayment->paid_at ||
+                ! ($paymentMetadata['verified_by_fastlipa'] ?? false)
             ) {
                 throw new InvalidArgumentException(
                     'A verified successful FastLipa payment is required.'
@@ -191,18 +194,18 @@ class DeviceClaimService
                 );
             }
 
-            if ($lockedSubscription->status !== 'active') {
-                throw new InvalidArgumentException(
-                    'The subscription is not active.'
-                );
-            }
+            $isPendingFastLipa = $lockedSubscription->status === 'pending'
+                && ! $lockedSubscription->starts_at
+                && ! $lockedSubscription->expires_at
+                && (int) $lockedSubscription->duration_minutes > 0;
 
-            if (
-                ! $lockedSubscription->expires_at ||
-                $lockedSubscription->expires_at->lessThanOrEqualTo(now())
-            ) {
+            $isActiveAndUnexpired = $lockedSubscription->status === 'active'
+                && $lockedSubscription->expires_at
+                && $lockedSubscription->expires_at->isFuture();
+
+            if (! $isPendingFastLipa && ! $isActiveAndUnexpired) {
                 throw new InvalidArgumentException(
-                    'The subscription has expired.'
+                    'The subscription is not eligible for network provisioning.'
                 );
             }
 
@@ -237,6 +240,9 @@ class DeviceClaimService
                 'client_ip' => $clientIp,
                 'started_at' => null,
                 'expires_at' => $lockedSubscription->expires_at,
+                'provisioning_expires_at' => $isPendingFastLipa
+                    ? now()->addMinutes(20)
+                    : null,
                 'ended_at' => null,
                 'bytes_in' => 0,
                 'bytes_out' => 0,
@@ -252,13 +258,33 @@ class DeviceClaimService
         Subscription $subscription,
         string $clientMac
     ): ?WifiSession {
+        $now = now();
+
         return $subscription->wifiSessions()
             ->where('client_mac', $clientMac)
-            ->whereIn('status', ['pending', 'active'])
             ->whereNull('ended_at')
-            ->where(function ($query) {
-                $query->whereNull('expires_at')
-                    ->orWhere('expires_at', '>', now());
+            ->where(function ($query) use ($now) {
+                $query
+                    ->where(function ($pendingQuery) use ($now) {
+                        $pendingQuery
+                            ->where('status', 'pending')
+                            ->where(function ($expiryQuery) use ($now) {
+                                $expiryQuery
+                                    ->where('expires_at', '>', $now)
+                                    ->orWhere(function ($leaseQuery) use ($now) {
+                                        $leaseQuery
+                                            ->whereNull('expires_at')
+                                            ->whereNotNull('provisioning_expires_at')
+                                            ->where('provisioning_expires_at', '>', $now);
+                                    });
+                            });
+                    })
+                    ->orWhere(function ($activeQuery) use ($now) {
+                        $activeQuery
+                            ->where('status', 'active')
+                            ->whereNotNull('expires_at')
+                            ->where('expires_at', '>', $now);
+                    });
             })
             ->latest('id')
             ->first();

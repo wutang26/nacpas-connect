@@ -53,11 +53,16 @@ class WifiSessionCredentialService
                 );
             }
 
+            $packageIsActive = $lockedSession->expires_at
+                && $lockedSession->expires_at->isFuture();
+
+            $provisioningLeaseIsActive = $lockedSession->provisioning_expires_at
+                && $lockedSession->provisioning_expires_at->isFuture();
+
             if (
                 $lockedSession->status !== 'pending' ||
                 $lockedSession->ended_at ||
-                ! $lockedSession->expires_at ||
-                ! $lockedSession->expires_at->isFuture()
+                (! $packageIsActive && ! $provisioningLeaseIsActive)
             ) {
                 throw new InvalidArgumentException(
                     'WiFi session is not eligible for HotSpot provisioning.'

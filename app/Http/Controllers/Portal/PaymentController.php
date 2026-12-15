@@ -7,6 +7,10 @@ use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Site;
 use App\Models\WifiPortalContext;
+use App\Models\NetworkCommand;
+use App\Models\NetworkIntegration;
+use App\Models\WifiSession;
+use App\Services\Payments\FastLipaNetworkFulfillment;
 use App\Services\Payments\FastLipaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -559,6 +563,236 @@ class PaymentController extends Controller
      * Payment status comes from the database.
      * The original access token is never exposed to Inertia.
      */
+
+    /**
+     * Recover a verified FastLipa payment using a freshly verified
+     * MikroTik context from the same browser and physical device.
+     */
+    public function recoverFastLipa(
+        Request $request,
+        Site $site,
+        string $reference,
+        FastLipaNetworkFulfillment $fulfillment
+    ) {
+        abort_if(
+            $site->status !== 'active' ||
+            $site->organization?->status !== 'active',
+            404
+        );
+
+        $sessionHash = hash(
+            'sha256',
+            $request->session()->getId()
+        );
+
+        $payment = DB::transaction(function () use (
+            $site,
+            $reference,
+            $sessionHash
+        ) {
+            $payment = Payment::query()
+                ->where('internal_reference', $reference)
+                ->where('site_id', $site->id)
+                ->lockForUpdate()
+                ->first();
+
+            abort_unless($payment, 404);
+
+            $metadata = is_array($payment->metadata)
+                ? $payment->metadata
+                : (json_decode($payment->metadata ?? '{}', true) ?: []);
+
+            abort_unless(
+                $payment->provider === 'fastlipa' &&
+                $payment->status === 'successful' &&
+                $payment->paid_at &&
+                ($metadata['verified_by_fastlipa'] ?? false) === true,
+                404
+            );
+
+            $subscription = \App\Models\Subscription::query()
+                ->whereKey($payment->subscription_id)
+                ->where('site_id', $site->id)
+                ->lockForUpdate()
+                ->first();
+
+            abort_unless(
+                $subscription &&
+                (int) $subscription->duration_minutes > 0,
+                409,
+                'Kifurushi hakijathibitishwa.'
+            );
+
+            // The original paid context establishes the device identity.
+            $oldContext = WifiPortalContext::query()
+                ->where('payment_id', $payment->id)
+                ->where('subscription_id', $subscription->id)
+                ->where('site_id', $site->id)
+                ->where('provider', 'mikrotik')
+                ->whereNotNull('client_mac')
+                ->whereNotNull('device_id')
+                ->whereNotNull('network_integration_id')
+                ->latest('id')
+                ->first();
+
+            abort_unless(
+                $oldContext,
+                409,
+                'Taarifa za kifaa cha awali hazijapatikana.'
+            );
+
+            // An uncertain or completed previous authorization must
+            // never be replaced by a second authorization attempt.
+            abort_if(
+                WifiPortalContext::query()
+                    ->where('payment_id', $payment->id)
+                    ->whereIn('authorization_status', [
+                        'queued',
+                        'authorizing',
+                        'unknown',
+                        'authorized',
+                    ])
+                    ->exists(),
+                409,
+                'Jaribio la awali lina hali isiyothibitishwa. Msimamizi anahitaji kukagua.'
+            );
+
+            // Require a new, unlinked context from this exact browser
+            // session, same MAC, router device and integration.
+            $freshContext = WifiPortalContext::query()
+                ->where('site_id', $site->id)
+                ->where('provider', 'mikrotik')
+                ->where('session_hash', $sessionHash)
+                ->whereNull('payment_id')
+                ->whereNull('subscription_id')
+                ->where('context_status', 'captured')
+                ->where('authorization_status', 'not_started')
+                ->whereNotNull('identity_verified_at')
+                ->whereNotNull('device_id')
+                ->whereNotNull('network_integration_id')
+                ->where('expires_at', '>', now())
+                ->where('client_mac', $oldContext->client_mac)
+                ->where('device_id', $oldContext->device_id)
+                ->where(
+                    'network_integration_id',
+                    $oldContext->network_integration_id
+                )
+                ->lockForUpdate()
+                ->latest('id')
+                ->first();
+
+            abort_unless(
+                $freshContext,
+                409,
+                'Fungua captive portal kupitia kifaa kilekile na subiri uthibitisho wa MikroTik.'
+            );
+
+            $integration = NetworkIntegration::query()
+                ->whereKey($freshContext->network_integration_id)
+                ->where('site_id', $site->id)
+                ->where('provider', 'mikrotik')
+                ->where('status', 'active')
+                ->where('router_device_id', $freshContext->device_id)
+                ->first();
+
+            abort_unless(
+                $integration,
+                409,
+                'MikroTik integration haijathibitishwa.'
+            );
+
+            abort_if(
+                WifiSession::query()
+                    ->where('subscription_id', $subscription->id)
+                    ->exists(),
+                409,
+                'Kuna WiFi session ya awali. Msimamizi anahitaji kukagua.'
+            );
+
+            // Search both the command MAC column and payload MAC.
+            // Any previous provision/authorize/disconnect command
+            // blocks automatic recovery, regardless of its status.
+            $hasRouterCommand = NetworkCommand::query()
+                ->where('site_id', $site->id)
+                ->where('network_integration_id', $integration->id)
+                ->whereIn('command_type', [
+                    'provision_hotspot_user',
+                    'authorize_client',
+                    'disconnect_client',
+                ])
+                ->where(function ($query) use ($oldContext) {
+                    $query->where(
+                        'target_mac',
+                        $oldContext->client_mac
+                    )->orWhere(
+                        'payload->client_mac',
+                        $oldContext->client_mac
+                    );
+                })
+                ->exists();
+
+            abort_if(
+                $hasRouterCommand,
+                409,
+                'Kuna router command ya awali. Msimamizi anahitaji kuthibitisha hali yake.'
+            );
+
+            $canRearm =
+                (
+                    $subscription->status === 'active' &&
+                    $subscription->expires_at &&
+                    $subscription->expires_at->isPast()
+                ) ||
+                (
+                    $subscription->status === 'pending' &&
+                    ! $subscription->starts_at &&
+                    ! $subscription->expires_at
+                );
+
+            abort_unless(
+                $canRearm,
+                409,
+                'Hali ya kifurushi hairuhusu recovery ya moja kwa moja.'
+            );
+
+            // Keep the same payment and package duration.
+            // Package time starts only after a successful router ACK.
+            $subscription->update([
+                'status' => 'pending',
+                'starts_at' => null,
+                'expires_at' => null,
+                'activated_at' => null,
+            ]);
+
+            $freshContext->update([
+                'payment_id' => $payment->id,
+                'subscription_id' => $subscription->id,
+                'context_status' => 'attached',
+                'authorization_status' => 'not_started',
+                'last_error' => null,
+            ]);
+
+            return $payment->fresh();
+        }, 3);
+
+        $result = $fulfillment->fulfill($payment);
+
+        if (!($result['success'] ?? false)) {
+            Log::warning(
+                'FastLipa recovery fulfillment did not complete.',
+                [
+                    'payment_reference' => $reference,
+                    'result_status' => $result['status'] ?? 'unknown',
+                ]
+            );
+        }
+
+        return redirect()->route('portal.payment.pending', [
+            'site' => $site->slug,
+            'reference' => $reference,
+        ]);
+    }
+
     public function pending(
         Request $request,
         Site $site,

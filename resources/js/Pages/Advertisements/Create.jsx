@@ -401,27 +401,7 @@ export default function Create({
                             </div>
 
                             <div className="ad-create-grid">
-                                <Field
-                                    label="Picha kuu"
-                                    error={errors.image}
-                                >
-                                    <input
-                                        type="file"
-                                        accept="image/jpeg,image/png,image/webp"
-                                        onChange={event => handleFile(
-                                            'image',
-                                            event.target.files?.[0]
-                                        )}
-                                    />
-
-                                    {imagePreview && (
-                                        <img
-                                            className="ad-create-image-preview"
-                                            src={imagePreview}
-                                            alt="Preview ya tangazo"
-                                        />
-                                    )}
-                                </Field>
+                                
 
                                 {/* <Field
                                     label="Logo ya biashara"

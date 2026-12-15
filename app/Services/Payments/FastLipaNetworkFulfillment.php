@@ -59,12 +59,18 @@ class FastLipaNetworkFulfillment
                     ->lockForUpdate()
                     ->first();
 
-                if (
-                    ! $subscription ||
-                    $subscription->status !== 'active' ||
-                    ! $subscription->expires_at ||
-                    $subscription->expires_at->lessThanOrEqualTo(now())
-                ) {
+                $pendingSubscription = $subscription
+                    && $subscription->status === 'pending'
+                    && ! $subscription->starts_at
+                    && ! $subscription->expires_at
+                    && (int) $subscription->duration_minutes > 0;
+
+                $activeSubscription = $subscription
+                    && $subscription->status === 'active'
+                    && $subscription->expires_at
+                    && $subscription->expires_at->isFuture();
+
+                if (! $pendingSubscription && ! $activeSubscription) {
                     return [
                         'success' => false,
                         'status' => 'subscription_unavailable',
@@ -75,6 +81,7 @@ class FastLipaNetworkFulfillment
                     ->where('payment_id', $lockedPayment->id)
                     ->where('subscription_id', $subscription->id)
                     ->where('site_id', $subscription->site_id)
+                    ->orderByDesc('id')
                     ->lockForUpdate()
                     ->first();
 
@@ -135,16 +142,18 @@ class FastLipaNetworkFulfillment
                 if (
                     $context->context_status !== 'attached' ||
                     ! $context->client_mac ||
-                    ! $context->client_ip
+                    ! $context->client_ip ||
+                    ! $context->expires_at ||
+                    ! $context->expires_at->isFuture()
                 ) {
                     $context->update([
                         'authorization_status' => 'failed',
-                        'last_error' => 'Attached portal context is incomplete.',
+                        'last_error' => 'Attached portal context is incomplete or expired.',
                     ]);
 
                     return [
                         'success' => false,
-                        'status' => 'portal_context_incomplete',
+                        'status' => 'portal_context_incomplete_or_expired',
                     ];
                 }
 

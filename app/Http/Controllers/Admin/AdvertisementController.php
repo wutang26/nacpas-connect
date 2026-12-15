@@ -409,8 +409,15 @@ class AdvertisementController extends Controller
         //     ? $request->file('image')->store('advertisements', 'public')
         //     : null;
 
-                $imagePaths = collect($request->file('images', []))
-            ->map(fn ($image) => $image->store('nacpasi/advertisements', 'public'))
+                $imageOptimizer = app(\App\Services\AdvertisementImageOptimizer::class);
+
+        $imagePaths = collect($request->file('images', []))
+            ->map(fn ($image) => $imageOptimizer->store(
+                $image,
+                'nacpasi/advertisements',
+                1280,
+                80
+            ))
             ->values()
             ->all();
 
@@ -419,7 +426,12 @@ class AdvertisementController extends Controller
         $imagePath = $imagePaths[0] ?? null;
 
         $logoPath = $request->file('logo')
-            ? $request->file('logo')->store('nacpasi/advertisements/logos', 'public')
+            ? $imageOptimizer->store(
+                $request->file('logo'),
+                'nacpasi/advertisements/logos',
+                512,
+                82
+            )
             : null;
 
         // Advertisement::create([

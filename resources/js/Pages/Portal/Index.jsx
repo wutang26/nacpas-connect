@@ -140,8 +140,8 @@ const isValidVoucherCode = (value) => {
 //                         <img
 //                             src={imagePath}
 //                             alt={activeAd.image_alt || activeAd.title || 'Tangazo'}
-//                             loading="lazy"
-//                         />
+//
+//                          loading="lazy" decoding="async" fetchPriority="low" />
 //                     </div>
 //                 )}
 
@@ -151,8 +151,8 @@ const isValidVoucherCode = (value) => {
 //                             className="portal-ad-logo"
 //                             src={logoPath}
 //                             alt=""
-//                             loading="lazy"
-//                         />
+//
+//                          loading="lazy" decoding="async" fetchPriority="low" />
 //                     )}
 
 //                     <div className="portal-ad-copy">
@@ -227,15 +227,7 @@ function AdvertisementCarousel({ advertisements = [] }) {
         setImageIndex(0);
     }, [activeIndex]);
 
-    useEffect(() => {
-        if (imagesToShow.length <= 1) return undefined;
 
-        const timer = window.setInterval(() => {
-            setImageIndex(current => (current + 1) % imagesToShow.length);
-        }, 3000);
-
-        return () => window.clearInterval(timer);
-    }, [activeIndex, imagesToShow.length]);
 
     // Hakikisha slide iliyochaguliwa ipo kwenye matangazo yaliyopo.
     useEffect(() => {
@@ -254,7 +246,7 @@ function AdvertisementCarousel({ advertisements = [] }) {
             setActiveIndex((current) =>
                 (current + 1) % advertisements.length
             );
-        }, 5000);
+        }, 10000);
 
         return () => window.clearInterval(timer);
     }, [advertisements.length]);
@@ -303,10 +295,9 @@ function AdvertisementCarousel({ advertisements = [] }) {
                 {/* Mwanamke anabaki kushoto kwenye slides zote */}
                 <div className="portal-ad-person" aria-hidden="true">
                     <img
-                        src="/images/nacpasi-headphones-woman.png"
+                        src="/images/nacpasi-headphones-woman.webp"
                         alt=""
-                        loading="eager"
-                    />
+                     loading="lazy" decoding="async" fetchPriority="low" />
                 </div>
 
                 {/* Maudhui ya matangazo yanabadilika */}
@@ -328,8 +319,7 @@ function AdvertisementCarousel({ advertisements = [] }) {
                                     src={imagesToShow[imageIndex % imagesToShow.length]}
                                     alt={activeAd.title || 'Picha ya bidhaa'}
                                     className="portal-ad-product-image"
-                                    loading="lazy"
-                                />
+                                 loading="lazy" decoding="async" fetchPriority="low" />
                                 {imagesToShow.length > 1 && (
                                     <div className="portal-ad-product-dots">
                                         {imagesToShow.map((image, index) => (
@@ -349,8 +339,7 @@ function AdvertisementCarousel({ advertisements = [] }) {
                                 className="portal-ad-logo"
                                 src={logoPath}
                                 alt="Logo ya tangazo"
-                                loading="lazy"
-                            />
+                             loading="lazy" decoding="async" fetchPriority="low" />
                         ) : null}
 
                         <h2>
@@ -782,7 +771,7 @@ export default function Index({
                         src="/images/logo.webp"
                         alt={`${platformName} Logo`}
                         className="portal-logo-image"
-                    />
+                     loading="eager" decoding="async" fetchPriority="high" />
 
                     <div className="portal-logo-text">
                         <strong>{platformName}</strong>
@@ -960,11 +949,11 @@ export default function Index({
                         </p>
 
                         <div className="payment-logos">
-                            <img src="/images/vodacom.png" alt="Vodacom" />
-                            <img src="/images/airtel.png" alt="Airtel Money" />
-                            <img src="/images/yas.png" alt="Mixx by Yas" />
-                            <img src="/images/halotel.png" alt="HaloPesa" />
-                            <img src="/images/ttcl.png" alt="TTCL" />
+                            <img src="/images/vodacom.png" alt="Vodacom"  loading="lazy" decoding="async" fetchPriority="low" />
+                            <img src="/images/airtel.png" alt="Airtel Money"  loading="lazy" decoding="async" fetchPriority="low" />
+                            <img src="/images/yas.png" alt="Mixx by Yas"  loading="lazy" decoding="async" fetchPriority="low" />
+                            <img src="/images/halotel.png" alt="HaloPesa"  loading="lazy" decoding="async" fetchPriority="low" />
+                            <img src="/images/ttcl.png" alt="TTCL"  loading="lazy" decoding="async" fetchPriority="low" />
                         </div>
                     </section>
 

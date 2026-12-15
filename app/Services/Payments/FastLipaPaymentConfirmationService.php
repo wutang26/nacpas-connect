@@ -175,16 +175,10 @@ class FastLipaPaymentConfirmationService
                     );
                 }
 
+                // Payment confirmation does not start the customer's
+                // package duration. The subscription remains pending until
+                // the network provider confirms successful authorization.
                 $now = now();
-
-                $subscription->update([
-                    'status' => 'active',
-                    'starts_at' => $now,
-                    'expires_at' => $now->copy()->addMinutes(
-                        (int) $subscription->duration_minutes
-                    ),
-                    'activated_at' => $now,
-                ]);
 
                 $metadata = $lockedPayment->metadata ?? [];
 

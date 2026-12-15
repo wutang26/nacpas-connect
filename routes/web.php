@@ -431,6 +431,13 @@ Route::prefix('portal')
     ->middleware('throttle:10,1')
     ->name('voucher.redeem');
     
+        Route::post('/{site:slug}/payment/{reference}/recover', [
+            \App\Http\Controllers\Portal\PaymentController::class,
+            'recoverFastLipa',
+        ])
+            ->middleware('throttle:5,1')
+            ->name('payment.recover');
+
         Route::get('/{site:slug}/payment/{reference}', [
             \App\Http\Controllers\Portal\PaymentController::class,
             'pending'
