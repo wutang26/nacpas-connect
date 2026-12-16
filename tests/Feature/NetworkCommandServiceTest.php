@@ -195,12 +195,9 @@ class NetworkCommandServiceTest extends TestCase
     {
         Queue::fake();
 
-        $fixture = $this->createFixture();
+        $fixture = $this->prepareMikrotikProvisioningFixture();
 
         $integration = $fixture['integration'];
-        $integration->update([
-            'provider' => 'mikrotik',
-        ]);
 
         $service = app(NetworkCommandService::class);
 
@@ -494,6 +491,7 @@ class NetworkCommandServiceTest extends TestCase
             'customer_id' => $fixture['customer']->id,
             'client_mac' => 'AA:BB:CC:DD:EE:01',
             'client_ip' => '192.168.10.101',
+            'device_id' => $fixture['router']->id,
             'started_at' => now(),
             'expires_at' => now()->addHour(),
             'status' => 'pending',
@@ -588,6 +586,11 @@ class NetworkCommandServiceTest extends TestCase
             'provider' => 'mikrotik',
             'router_device_id' => $router->id,
         ]);
+
+        $fixture['session']->update([
+            'device_id' => $router->id,
+        ]);
+        $fixture['session'] = $fixture['session']->fresh();
 
         $sessionHash = hash('sha256', 'mikrotik-provisioning-test-session');
 

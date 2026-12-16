@@ -213,6 +213,14 @@ class FastLipaNetworkFulfillmentTest extends TestCase
             ->where('wifi_session_id', $result['wifi_session_id'])
             ->firstOrFail();
 
+        $wifiSession = \App\Models\WifiSession::query()
+            ->findOrFail($result['wifi_session_id']);
+
+        $this->assertSame(
+            $fixture['integration']->router_device_id,
+            $wifiSession->device_id
+        );
+
         $this->assertSame('pending', $credential->status);
         $this->assertSame($fixture['integration']->id, $credential->network_integration_id);
         $this->assertSame($fixture['site']->id, $credential->site_id);
@@ -417,4 +425,173 @@ class FastLipaNetworkFulfillmentTest extends TestCase
         $this->assertDatabaseCount('wifi_sessions', 0);
         $this->assertDatabaseCount('network_commands', 0);
     }
+
+    public function test_fastlipa_recovery_reuses_the_original_session_credential_and_command(): void
+    {
+        Queue::fake();
+
+        $this->startSession();
+
+        $sessionHash = hash(
+            'sha256',
+            $this->app['session']->getId()
+        );
+
+        $fixture = $this->createFixture('mikrotik');
+
+        // Bind the original payment context to this browser session.
+        $fixture['context']->update([
+            'session_hash' => $sessionHash,
+        ]);
+
+        $firstResult = app(FastLipaNetworkFulfillment::class)
+            ->fulfill($fixture['payment']);
+
+        $this->assertTrue($firstResult['success']);
+
+        $wifiSession = \App\Models\WifiSession::query()
+            ->findOrFail($firstResult['wifi_session_id']);
+
+        $credential = WifiSessionCredential::query()
+            ->where('wifi_session_id', $wifiSession->id)
+            ->firstOrFail();
+
+        $command = NetworkCommand::query()
+            ->where('wifi_session_id', $wifiSession->id)
+            ->where('command_type', 'provision_hotspot_user')
+            ->firstOrFail();
+
+        // Simulate a provisioning lease expiring before the command
+        // was ever claimed or sent to the router.
+        $fixture['context']->update([
+            'authorization_status' => 'failed',
+            'last_error' => 'Provisioning lease expired.',
+        ]);
+
+        $fixture['subscription']->update([
+            'status' => 'active',
+            'starts_at' => now()->subHours(2),
+            'expires_at' => now()->subMinute(),
+            'activated_at' => now()->subHours(2),
+        ]);
+
+        $credential->update([
+            'status' => 'failed',
+            'revoked_at' => now(),
+            'provisioned_at' => null,
+            'consumed_at' => null,
+        ]);
+
+        $command->update([
+            'status' => 'failed',
+            'response' => [
+                'reason' => 'fastlipa_provisioning_lease_expired',
+            ],
+            'attempts' => 0,
+            'claimed_at' => null,
+            'claim_token' => null,
+            'claim_expires_at' => null,
+            'executed_at' => null,
+            'last_attempt_at' => null,
+        ]);
+
+        $freshContext = WifiPortalContext::create([
+            'context_token' => (string) str()->uuid(),
+            'session_hash' => $sessionHash,
+            'site_id' => $fixture['site']->id,
+            'payment_id' => null,
+            'subscription_id' => null,
+            'wifi_session_id' => null,
+            'provider' => 'mikrotik',
+            'network_integration_id' => $fixture['integration']->id,
+            'device_id' => $fixture['device']->id,
+            'identity_verified_at' => now(),
+            'client_mac' => 'AA:BB:CC:DD:EE:91',
+            'client_ip' => '192.168.10.192',
+            'context_status' => 'captured',
+            'authorization_status' => 'not_started',
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        $response = $this
+            ->withCookie(
+                config('session.cookie'),
+                $this->app['session']->getId()
+            )
+            ->post(route('portal.payment.recover', [
+                'site' => $fixture['site']->slug,
+                'reference' => $fixture['payment']->internal_reference,
+            ]));
+
+        $this->assertSame(
+            302,
+            $response->getStatusCode(),
+            'Recovery response: ' . $response->getContent()
+        );
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $fixture['payment']->id,
+            'status' => 'successful',
+        ]);
+
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $fixture['subscription']->id,
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $this->assertDatabaseHas('wifi_sessions', [
+            'id' => $wifiSession->id,
+            'device_id' => $fixture['device']->id,
+            'client_ip' => '192.168.10.192',
+            'status' => 'pending',
+            'ended_at' => null,
+        ]);
+
+        $this->assertDatabaseHas('wifi_session_credentials', [
+            'id' => $credential->id,
+            'wifi_session_id' => $wifiSession->id,
+            'status' => 'pending',
+            'revoked_at' => null,
+            'browser_session_hash' => $sessionHash,
+        ]);
+
+        $this->assertDatabaseHas('network_commands', [
+            'id' => $command->id,
+            'wifi_session_id' => $wifiSession->id,
+            'status' => 'pending',
+            'attempts' => 0,
+        ]);
+
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $freshContext->id,
+            'payment_id' => $fixture['payment']->id,
+            'subscription_id' => $fixture['subscription']->id,
+            'wifi_session_id' => $wifiSession->id,
+            'context_status' => 'attached',
+            'authorization_status' => 'queued',
+        ]);
+
+        $this->assertSame(
+            $fixture['integration']->router_device_id,
+            $wifiSession->fresh()->device_id
+        );
+
+        $this->assertSame(1, WifiPortalContext::query()
+            ->where('payment_id', $fixture['payment']->id)
+            ->where('authorization_status', 'queued')
+            ->count());
+
+        $this->assertSame(1, NetworkCommand::query()
+            ->where('wifi_session_id', $wifiSession->id)
+            ->where('command_type', 'provision_hotspot_user')
+            ->count());
+
+        $this->assertSame(1, WifiSessionCredential::query()
+            ->where('wifi_session_id', $wifiSession->id)
+            ->count());
+    }
+
 }

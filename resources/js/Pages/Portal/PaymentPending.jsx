@@ -120,6 +120,33 @@ export default function PaymentPending({ site, payment }) {
     const { platformSettings = {} } = usePage().props;
 
     const [refreshing, setRefreshing] = useState(false);
+    const [recovering, setRecovering] = useState(false);
+    const [recoveryError, setRecoveryError] = useState('');
+
+    const recoverPayment = () => {
+        if (recovering || !payment.recovery_available) {
+            return;
+        }
+
+        setRecoveryError('');
+
+        router.post(
+            `/portal/${site.slug}/payment/${encodeURIComponent(payment.reference)}/recover`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setRecovering(true),
+                onError: (errors) => {
+                    setRecoveryError(
+                        errors?.reference ||
+                        Object.values(errors || {})[0] ||
+                        'Imeshindikana kuanzisha recovery. Tafadhali fungua captive portal tena.'
+                    );
+                },
+                onFinish: () => setRecovering(false),
+            }
+        );
+    };
 
     const platformName = platformSettings.platform_name || 'NACPASI';
 
@@ -353,6 +380,31 @@ export default function PaymentPending({ site, payment }) {
                                         ? `Usilipe tena. Mfumo unasubiri uthibitisho wa hali ya kifaa kutoka ${networkProviderName}.`
                                         : `Tafadhali subiri wakati NACPASI inaunganisha kifaa chako na ${networkProviderName}.`}
                             </p>
+                        </div>
+                    )}
+
+                    {payment.recovery_available && (
+                        <div className="payment-success-note">
+                            <strong>Usilipe tena — malipo yako yamethibitishwa.</strong>
+                            <p>
+                                Unganisha kifaa hiki tena kwenye WiFi, fungua captive portal,
+                                kisha bonyeza hapa kuendelea na kifurushi chako.
+                            </p>
+
+                            {recoveryError && (
+                                <p role="alert">{recoveryError}</p>
+                            )}
+
+                            <button
+                                type="button"
+                                className="payment-refresh-button"
+                                onClick={recoverPayment}
+                                disabled={recovering}
+                            >
+                                {recovering
+                                    ? 'Inaunganisha kifaa...'
+                                    : 'Endelea bila kulipa tena'}
+                            </button>
                         </div>
                     )}
 

@@ -46,48 +46,135 @@ class NetworkCommandService
         NetworkIntegration $integration,
         WifiSession $session
     ): NetworkCommand {
-        if ($integration->provider !== 'mikrotik') {
+        if (
+            $integration->provider !== 'mikrotik' ||
+            empty($integration->router_device_id) ||
+            empty($session->device_id) ||
+            (int) $session->device_id !== (int) $integration->router_device_id
+        ) {
             throw new InvalidArgumentException(
-                'HotSpot user provisioning requires a MikroTik integration.'
+                'HotSpot provisioning requires a session bound to this MikroTik router.'
             );
         }
 
-        // Always validate the current browser/session binding before
-        // returning or reusing an existing provisioning command.
         app(WifiSessionCredentialService::class)
             ->ensureForSession($integration, $session);
 
-        $existing = NetworkCommand::query()
-            ->where('wifi_session_id', $session->id)
-            ->where('command_type', 'provision_hotspot_user')
-            ->first();
+        return DB::transaction(function () use ($integration, $session) {
+            $lockedSession = WifiSession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($existing) {
-            if ((int) $existing->network_integration_id !== (int) $integration->id) {
+            if (
+                empty($lockedSession->device_id) ||
+                (int) $lockedSession->device_id !== (int) $integration->router_device_id
+            ) {
                 throw new InvalidArgumentException(
-                    'Existing provisioning command belongs to another integration.'
+                    'Locked WiFi session belongs to a different router device.'
                 );
             }
 
-            if (in_array($existing->status, [
-                'pending',
-                'processing',
-                'succeeded',
-                'unknown',
-            ], true)) {
-                return $existing;
+            $commands = NetworkCommand::query()
+                ->where('wifi_session_id', $lockedSession->id)
+                ->where('command_type', 'provision_hotspot_user')
+                ->lockForUpdate()
+                ->get();
+
+            if ($commands->count() > 1) {
+                throw new InvalidArgumentException(
+                    'Multiple provisioning commands exist. Manual reconciliation is required.'
+                );
             }
 
-            throw new InvalidArgumentException(
-                'Failed provisioning command requires reconciliation before retry.'
-            );
-        }
+            $existing = $commands->first();
 
-        return $this->createCommand(
-            $integration,
-            $session,
-            'provision_hotspot_user'
-        );
+            if ($existing) {
+                if (
+                    (int) $existing->network_integration_id !== (int) $integration->id ||
+                    (int) $existing->site_id !== (int) $integration->site_id ||
+                    (int) $existing->device_id !== (int) $lockedSession->device_id ||
+                    strtoupper($existing->target_mac) !== strtoupper($lockedSession->client_mac)
+                ) {
+                    throw new InvalidArgumentException(
+                        'Existing provisioning command does not match this router session.'
+                    );
+                }
+
+                if (in_array($existing->status, [
+                    'pending',
+                    'processing',
+                    'succeeded',
+                    'unknown',
+                ], true)) {
+                    return $existing;
+                }
+
+                $response = is_array($existing->response)
+                    ? $existing->response
+                    : [];
+
+                $safeToRearm =
+                    $existing->status === 'failed' &&
+                    ($response['reason'] ?? null) === 'fastlipa_provisioning_lease_expired' &&
+                    (int) $existing->attempts === 0 &&
+                    ! $existing->claimed_at &&
+                    ! $existing->claim_token &&
+                    ! $existing->claim_expires_at;
+
+                $otherCommands = NetworkCommand::query()
+                    ->where('wifi_session_id', $lockedSession->id)
+                    ->whereIn('command_type', [
+                        'authorize_client',
+                        'disconnect_client',
+                    ])
+                    ->exists();
+
+                $credential = WifiSessionCredential::query()
+                    ->where('wifi_session_id', $lockedSession->id)
+                    ->where('network_integration_id', $integration->id)
+                    ->where('site_id', $integration->site_id)
+                    ->where('username', strtoupper($lockedSession->client_mac))
+                    ->where('status', 'pending')
+                    ->whereNull('revoked_at')
+                    ->first();
+
+                if (! $safeToRearm || $otherCommands || ! $credential) {
+                    throw new InvalidArgumentException(
+                        'Failed provisioning command requires reconciliation before retry.'
+                    );
+                }
+
+                $lockedSession->load('subscription');
+
+                $existing->update([
+                    'device_id' => $lockedSession->device_id,
+                    'target_mac' => strtoupper($lockedSession->client_mac),
+                    'payload' => $this->buildPayload(
+                        $integration,
+                        $lockedSession,
+                        'provision_hotspot_user'
+                    ),
+                    'response' => null,
+                    'status' => 'pending',
+                    'attempts' => 0,
+                    'last_attempt_at' => null,
+                    'executed_at' => null,
+                    'error_message' => null,
+                    'claim_token' => null,
+                    'claimed_at' => null,
+                    'claim_expires_at' => null,
+                ]);
+
+                return $existing->fresh();
+            }
+
+            return $this->createCommand(
+                $integration,
+                $lockedSession,
+                'provision_hotspot_user'
+            );
+        }, 3);
     }
 
     private function createCommand(
@@ -104,6 +191,19 @@ class NetworkCommandService
         if ((int) $integration->site_id !== (int) $session->site_id) {
             throw new InvalidArgumentException(
                 'Network integration and WiFi session must belong to the same site.'
+            );
+        }
+
+        if (
+            $integration->provider === 'mikrotik' &&
+            (
+                empty($integration->router_device_id) ||
+                empty($session->device_id) ||
+                (int) $session->device_id !== (int) $integration->router_device_id
+            )
+        ) {
+            throw new InvalidArgumentException(
+                'MikroTik command requires a session bound to this router device.'
             );
         }
 
@@ -126,9 +226,15 @@ class NetworkCommandService
                     ->first();
 
                 if ($existing) {
-                    if ((int) $existing->network_integration_id !== (int) $integration->id) {
+                    if (
+                        (int) $existing->network_integration_id !== (int) $integration->id ||
+                        (
+                            $integration->provider === 'mikrotik' &&
+                            (int) $existing->device_id !== (int) $session->device_id
+                        )
+                    ) {
                         throw new InvalidArgumentException(
-                            'An existing command for this WiFi session belongs to another network integration.'
+                            'An existing command for this WiFi session belongs to another integration or router device.'
                         );
                     }
 
@@ -207,9 +313,15 @@ class NetworkCommandService
                 throw $exception;
             }
 
-            if ((int) $command->network_integration_id !== (int) $integration->id) {
+            if (
+                (int) $command->network_integration_id !== (int) $integration->id ||
+                (
+                    $integration->provider === 'mikrotik' &&
+                    (int) $command->device_id !== (int) $session->device_id
+                )
+            ) {
                 throw new InvalidArgumentException(
-                    'An existing command for this WiFi session belongs to another network integration.'
+                    'An existing command for this WiFi session belongs to another integration or router device.'
                 );
             }
 
@@ -472,7 +584,9 @@ class NetworkCommandService
             if (
                 $integration->provider !== 'mikrotik' ||
                 (int) $integration->site_id !== (int) $session->site_id ||
-                empty($integration->router_device_id)
+                empty($integration->router_device_id) ||
+                empty($session->device_id) ||
+                (int) $session->device_id !== (int) $integration->router_device_id
             ) {
                 throw new InvalidArgumentException(
                     'A valid MikroTik router integration is required for HotSpot provisioning.'

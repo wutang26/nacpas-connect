@@ -980,11 +980,18 @@ class MikrotikCommandTest extends TestCase
         $fixture['session']->update([
             'status' => 'pending',
             'expires_at' => null,
-            'provisioning_expires_at' => now()->subMinute(),
+            'provisioning_expires_at' => now()->addMinutes(10),
             'ended_at' => null,
         ]);
 
+        // Create the authorization command while the provisioning lease is valid.
         $authorization = $this->createAuthorizeCommand($fixture);
+
+        // Simulate the lease expiring after the authorization outcome becomes unknown.
+        $fixture['session']->update([
+            'provisioning_expires_at' => now()->subMinute(),
+        ]);
+
         $authorization->update(['status' => 'unknown']);
 
         $this->artisan('wifi-sessions:expire', ['--limit' => 10])

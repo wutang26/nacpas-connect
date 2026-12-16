@@ -142,16 +142,24 @@ class DeviceClaimService
         Payment $payment,
         Subscription $subscription,
         string $clientMac,
-        ?string $clientIp = null
+        ?string $clientIp = null,
+        ?int $deviceId = null
     ): WifiSession {
         $clientMac = $this->normalizeMac($clientMac);
+
+        if ($deviceId !== null && $deviceId < 1) {
+            throw new InvalidArgumentException(
+                'A valid router device ID is required.'
+            );
+        }
         $clientIp = $this->normalizeIp($clientIp);
 
         return DB::transaction(function () use (
             $payment,
             $subscription,
             $clientMac,
-            $clientIp
+            $clientIp,
+            $deviceId
         ) {
             // Keep payment-before-subscription lock order consistent
             // with the FastLipa webhook transaction.
@@ -224,7 +232,26 @@ class DeviceClaimService
             );
 
             if ($existingSession) {
-                return $existingSession;
+                if (
+                    $deviceId !== null &&
+                    $existingSession->device_id !== null &&
+                    (int) $existingSession->device_id !== $deviceId
+                ) {
+                    throw new InvalidArgumentException(
+                        'The WiFi session is already bound to a different router device.'
+                    );
+                }
+
+                if (
+                    $deviceId !== null &&
+                    $existingSession->device_id === null
+                ) {
+                    $existingSession->update([
+                        'device_id' => $deviceId,
+                    ]);
+                }
+
+                return $existingSession->fresh();
             }
 
             $this->assertDeviceLimit(
@@ -236,6 +263,7 @@ class DeviceClaimService
                 'site_id' => $lockedSubscription->site_id,
                 'subscription_id' => $lockedSubscription->id,
                 'customer_id' => $lockedSubscription->customer_id,
+                'device_id' => $deviceId,
                 'client_mac' => $clientMac,
                 'client_ip' => $clientIp,
                 'started_at' => null,

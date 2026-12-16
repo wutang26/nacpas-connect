@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\Device;
 use App\Models\Organization;
 use App\Models\Package;
 use App\Models\Payment;
@@ -235,17 +236,127 @@ class DeviceClaimServiceTest extends TestCase
         $payment = $fixture['payment'];
         $payment->update(['provider' => 'fastlipa']);
 
+        $device = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'Verified MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX S',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
         $session = app(DeviceClaimService::class)->claimForVerifiedPayment(
             $payment,
             $fixture['subscription'],
             'aa:bb:cc:dd:ee:20',
-            '192.168.10.120'
+            '192.168.10.120',
+            $device->id
         );
 
+        $this->assertSame($device->id, $session->device_id);
         $this->assertSame('AA:BB:CC:DD:EE:20', $session->client_mac);
         $this->assertSame('192.168.10.120', $session->client_ip);
         $this->assertSame('pending', $session->status);
         $this->assertNull($session->started_at);
+        $this->assertDatabaseCount('wifi_sessions', 1);
+    }
+
+    public function test_fastlipa_claim_binds_an_existing_unbound_session_to_verified_router(): void
+    {
+        $fixture = $this->createFixture();
+        $fixture['payment']->update(['provider' => 'fastlipa']);
+
+        $service = app(DeviceClaimService::class);
+
+        $session = $service->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:26'
+        );
+
+        $this->assertNull($session->device_id);
+
+        $device = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'Verified MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX S',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $reused = $service->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:26',
+            null,
+            $device->id
+        );
+
+        $this->assertSame($session->id, $reused->id);
+        $this->assertSame($device->id, $reused->device_id);
+        $this->assertDatabaseCount('wifi_sessions', 1);
+    }
+
+    public function test_fastlipa_claim_rejects_session_bound_to_another_router(): void
+    {
+        $fixture = $this->createFixture();
+        $fixture['payment']->update(['provider' => 'fastlipa']);
+
+        $firstDevice = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'First MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX S',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $secondDevice = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'Second MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $service = app(DeviceClaimService::class);
+
+        $original = $service->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:27',
+            null,
+            $firstDevice->id
+        );
+
+        try {
+            $service->claimForVerifiedPayment(
+                $fixture['payment'],
+                $fixture['subscription'],
+                'AA:BB:CC:DD:EE:27',
+                null,
+                $secondDevice->id
+            );
+
+            $this->fail('A session bound to another router must be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'The WiFi session is already bound to a different router device.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame(
+            $firstDevice->id,
+            $original->fresh()->device_id
+        );
+
         $this->assertDatabaseCount('wifi_sessions', 1);
     }
 

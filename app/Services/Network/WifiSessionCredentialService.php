@@ -23,7 +23,9 @@ class WifiSessionCredentialService
 
         if (
             (int) $integration->site_id !== (int) $session->site_id ||
-            empty($integration->router_device_id)
+            empty($integration->router_device_id) ||
+            empty($session->device_id) ||
+            (int) $integration->router_device_id !== (int) $session->device_id
         ) {
             throw new InvalidArgumentException(
                 'Router integration and WiFi session do not match.'
@@ -46,7 +48,9 @@ class WifiSessionCredentialService
             if (
                 $lockedIntegration->provider !== 'mikrotik' ||
                 (int) $lockedIntegration->site_id !== (int) $lockedSession->site_id ||
-                empty($lockedIntegration->router_device_id)
+                empty($lockedIntegration->router_device_id) ||
+                empty($lockedSession->device_id) ||
+                (int) $lockedIntegration->router_device_id !== (int) $lockedSession->device_id
             ) {
                 throw new InvalidArgumentException(
                     'Router integration and WiFi session do not match.'
@@ -118,9 +122,7 @@ class WifiSessionCredentialService
             if ($credential) {
                 if (
                     (int) $credential->site_id !== (int) $lockedIntegration->site_id ||
-                    (int) $credential->network_integration_id !== (int) $lockedIntegration->id ||
-                    $credential->status === 'revoked' ||
-                    $credential->revoked_at
+                    (int) $credential->network_integration_id !== (int) $lockedIntegration->id
                 ) {
                     throw new InvalidArgumentException(
                         'Existing HotSpot credentials cannot be reused by this integration.'
@@ -130,6 +132,68 @@ class WifiSessionCredentialService
                 if ($credential->username !== $clientMac) {
                     throw new InvalidArgumentException(
                         'Existing HotSpot credential does not match the client MAC address.'
+                    );
+                }
+
+                if (
+                    $credential->status === 'failed' &&
+                    $credential->revoked_at &&
+                    ! $credential->provisioned_at &&
+                    ! $credential->consumed_at
+                ) {
+                    $oldContext = WifiPortalContext::query()
+                        ->where('wifi_session_id', $lockedSession->id)
+                        ->where('site_id', $lockedIntegration->site_id)
+                        ->where('network_integration_id', $lockedIntegration->id)
+                        ->where('provider', 'mikrotik')
+                        ->where('authorization_status', 'failed')
+                        ->where('session_hash', $credential->browser_session_hash)
+                        ->first();
+
+                    $failedProvision = DB::table('network_commands')
+                        ->where('wifi_session_id', $lockedSession->id)
+                        ->where('network_integration_id', $lockedIntegration->id)
+                        ->where('site_id', $lockedIntegration->site_id)
+                        ->where('command_type', 'provision_hotspot_user')
+                        ->where('status', 'failed')
+                        ->where('attempts', 0)
+                        ->whereNull('claimed_at')
+                        ->whereNull('claim_token')
+                        ->whereNull('claim_expires_at')
+                        ->where('response->reason', 'fastlipa_provisioning_lease_expired')
+                        ->first();
+
+                    $otherCommands = DB::table('network_commands')
+                        ->where('wifi_session_id', $lockedSession->id)
+                        ->whereIn('command_type', ['authorize_client', 'disconnect_client'])
+                        ->exists();
+
+                    if (
+                        ! $oldContext ||
+                        ! $failedProvision ||
+                        $otherCommands
+                    ) {
+                        throw new InvalidArgumentException(
+                            'Existing HotSpot credentials cannot be safely recovered.'
+                        );
+                    }
+
+                    $credential->update([
+                        'status' => 'pending',
+                        'revoked_at' => null,
+                        'browser_session_hash' => $context->session_hash,
+                        'provisioned_at' => null,
+                        'consumed_at' => null,
+                        'handoff_token_hash' => null,
+                        'handoff_expires_at' => null,
+                    ]);
+
+                    return $credential->fresh();
+                }
+
+                if ($credential->status === 'revoked' || $credential->revoked_at) {
+                    throw new InvalidArgumentException(
+                        'Existing HotSpot credentials cannot be reused by this integration.'
                     );
                 }
 

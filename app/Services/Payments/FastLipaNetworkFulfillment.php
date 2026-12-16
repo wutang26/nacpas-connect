@@ -294,6 +294,9 @@ class FastLipaNetworkFulfillment
                             $subscription,
                             $context->client_mac,
                             $context->client_ip,
+                            $integration->provider === 'mikrotik'
+                                ? (int) $integration->router_device_id
+                                : null,
                         );
                 } catch (InvalidArgumentException $exception) {
                     $context->update([

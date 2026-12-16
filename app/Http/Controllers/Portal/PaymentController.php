@@ -592,7 +592,9 @@ class PaymentController extends Controller
         ) {
             $payment = Payment::query()
                 ->where('internal_reference', $reference)
-                ->where('site_id', $site->id)
+                ->whereHas('subscription', function ($query) use ($site) {
+                    $query->where('site_id', $site->id);
+                })
                 ->lockForUpdate()
                 ->first();
 
@@ -624,21 +626,130 @@ class PaymentController extends Controller
             );
 
             // The original paid context establishes the device identity.
-            $oldContext = WifiPortalContext::query()
+            $oldContexts = WifiPortalContext::query()
                 ->where('payment_id', $payment->id)
                 ->where('subscription_id', $subscription->id)
                 ->where('site_id', $site->id)
                 ->where('provider', 'mikrotik')
+                ->where('authorization_status', 'failed')
+                ->whereNotNull('wifi_session_id')
                 ->whereNotNull('client_mac')
                 ->whereNotNull('device_id')
                 ->whereNotNull('network_integration_id')
-                ->latest('id')
+                ->lockForUpdate()
+                ->get();
+
+            abort_unless(
+                $oldContexts->isNotEmpty(),
+                409,
+                'Taarifa za kifaa cha awali hazipo au zina utata.'
+            );
+
+            // Multiple failed contexts are valid only when every retry
+            // belongs to the exact same browser, WiFi session and router.
+            $oldContext = $oldContexts->sortByDesc('id')->first();
+
+            $hasConflictingContext = $oldContexts->contains(
+                function ($context) use ($oldContext) {
+                    $contextMac = strtoupper(
+                        str_replace('-', ':', trim((string) $context->client_mac))
+                    );
+
+                    $originalMac = strtoupper(
+                        str_replace('-', ':', trim((string) $oldContext->client_mac))
+                    );
+
+                    return
+                        (int) $context->wifi_session_id !== (int) $oldContext->wifi_session_id ||
+                        $contextMac !== $originalMac ||
+                        (int) $context->device_id !== (int) $oldContext->device_id ||
+                        (int) $context->network_integration_id !== (int) $oldContext->network_integration_id ||
+                        ! hash_equals(
+                            (string) $oldContext->session_hash,
+                            (string) $context->session_hash
+                        );
+                }
+            );
+
+            abort_if(
+                $hasConflictingContext,
+                409,
+                'Contexts za malipo zina vifaa au sessions tofauti. Msimamizi anahitaji kukagua.'
+            );
+
+            $wifiSession = WifiSession::query()
+                ->whereKey($oldContext->wifi_session_id)
+                ->where('site_id', $site->id)
+                ->where('subscription_id', $subscription->id)
+                ->where('client_mac', $oldContext->client_mac)
+                ->where('device_id', $oldContext->device_id)
+                ->where('status', 'pending')
+                ->whereNull('ended_at')
+                ->lockForUpdate()
                 ->first();
 
             abort_unless(
-                $oldContext,
+                $wifiSession,
                 409,
-                'Taarifa za kifaa cha awali hazijapatikana.'
+                'WiFi session ya awali haijathibitishwa kwa recovery.'
+            );
+
+            $credential = DB::table('wifi_session_credentials')
+                ->where('wifi_session_id', $wifiSession->id)
+                ->where('site_id', $site->id)
+                ->where('network_integration_id', $oldContext->network_integration_id)
+                ->where('username', strtoupper(str_replace('-', ':', $oldContext->client_mac)))
+                ->where('status', 'failed')
+                ->whereNotNull('revoked_at')
+                ->whereNull('provisioned_at')
+                ->whereNull('consumed_at')
+                ->where('browser_session_hash', $oldContext->session_hash)
+                ->lockForUpdate()
+                ->first();
+
+            abort_unless(
+                $credential,
+                409,
+                'Credential ya awali haikidhi masharti ya recovery salama.'
+            );
+
+            $provisionCommands = NetworkCommand::query()
+                ->where('wifi_session_id', $wifiSession->id)
+                ->where('site_id', $site->id)
+                ->where('network_integration_id', $oldContext->network_integration_id)
+                ->where('command_type', 'provision_hotspot_user')
+                ->lockForUpdate()
+                ->get();
+
+            abort_unless(
+                $provisionCommands->count() === 1,
+                409,
+                'Provisioning command haipo au kuna commands nyingi. Msimamizi anahitaji kukagua.'
+            );
+
+            $oldCommand = $provisionCommands->first();
+            $oldResponse = is_array($oldCommand->response)
+                ? $oldCommand->response
+                : [];
+
+            abort_unless(
+                $oldCommand->status === 'failed' &&
+                ($oldResponse['reason'] ?? null) === 'fastlipa_provisioning_lease_expired' &&
+                (int) $oldCommand->attempts === 0 &&
+                ! $oldCommand->claimed_at &&
+                ! $oldCommand->claim_token &&
+                ! $oldCommand->claim_expires_at,
+                409,
+                'Router command inaweza kuwa tayari imetumwa. Recovery ya moja kwa moja imezuiwa.'
+            );
+
+            abort_if(
+                NetworkCommand::query()
+                    ->where('wifi_session_id', $wifiSession->id)
+                    ->whereIn('command_type', ['authorize_client', 'disconnect_client'])
+                    ->exists(),
+                409,
+                'Kuna authorization au disconnect command ya awali. Msimamizi anahitaji kukagua.'
             );
 
             // An uncertain or completed previous authorization must
@@ -701,41 +812,6 @@ class PaymentController extends Controller
                 'MikroTik integration haijathibitishwa.'
             );
 
-            abort_if(
-                WifiSession::query()
-                    ->where('subscription_id', $subscription->id)
-                    ->exists(),
-                409,
-                'Kuna WiFi session ya awali. Msimamizi anahitaji kukagua.'
-            );
-
-            // Search both the command MAC column and payload MAC.
-            // Any previous provision/authorize/disconnect command
-            // blocks automatic recovery, regardless of its status.
-            $hasRouterCommand = NetworkCommand::query()
-                ->where('site_id', $site->id)
-                ->where('network_integration_id', $integration->id)
-                ->whereIn('command_type', [
-                    'provision_hotspot_user',
-                    'authorize_client',
-                    'disconnect_client',
-                ])
-                ->where(function ($query) use ($oldContext) {
-                    $query->where(
-                        'target_mac',
-                        $oldContext->client_mac
-                    )->orWhere(
-                        'payload->client_mac',
-                        $oldContext->client_mac
-                    );
-                })
-                ->exists();
-
-            abort_if(
-                $hasRouterCommand,
-                409,
-                'Kuna router command ya awali. Msimamizi anahitaji kuthibitisha hali yake.'
-            );
 
             $canRearm =
                 (
@@ -764,9 +840,21 @@ class PaymentController extends Controller
                 'activated_at' => null,
             ]);
 
+            // Reuse the exact original pending session. Renew only its
+            // short provisioning lease; package time still starts on router ACK.
+            $wifiSession->update([
+                'client_ip' => $freshContext->client_ip,
+                'device_id' => $freshContext->device_id,
+                'status' => 'pending',
+                'expires_at' => null,
+                'ended_at' => null,
+                'provisioning_expires_at' => now()->addMinutes(20),
+            ]);
+
             $freshContext->update([
                 'payment_id' => $payment->id,
                 'subscription_id' => $subscription->id,
+                'wifi_session_id' => $wifiSession->id,
                 'context_status' => 'attached',
                 'authorization_status' => 'not_started',
                 'last_error' => null,
@@ -891,6 +979,13 @@ class PaymentController extends Controller
 
                 'verified_by_fastlipa' =>
                     (bool) ($metadata['verified_by_fastlipa'] ?? false),
+
+                'recovery_available' =>
+                    $payment->provider === 'fastlipa' &&
+                    $payment->status === 'successful' &&
+                    (bool) ($metadata['verified_by_fastlipa'] ?? false) &&
+                    ($payment->network_provider ?? null) === 'mikrotik' &&
+                    ($payment->network_authorization_status ?? null) === 'failed',
 
                 'package_name' => $payment->package_name,
 
