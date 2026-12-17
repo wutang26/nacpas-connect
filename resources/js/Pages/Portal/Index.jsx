@@ -212,7 +212,6 @@ const isValidVoucherCode = (value) => {
 
 function AdvertisementCarousel({ advertisements = [] }) {
     const [activeIndex, setActiveIndex] = useState(0);
-    const [imageIndex, setImageIndex] = useState(0);
 
     const productImages = Array.isArray(advertisements[activeIndex]?.images_url)
         ? advertisements[activeIndex].images_url.filter(Boolean)
@@ -222,12 +221,6 @@ function AdvertisementCarousel({ advertisements = [] }) {
     const imagesToShow = productImages.length
         ? productImages
         : (fallbackImage ? [fallbackImage] : []);
-
-    useEffect(() => {
-        setImageIndex(0);
-    }, [activeIndex]);
-
-
 
     // Hakikisha slide iliyochaguliwa ipo kwenye matangazo yaliyopo.
     useEffect(() => {
@@ -297,7 +290,25 @@ function AdvertisementCarousel({ advertisements = [] }) {
                     <img
                         src="/images/nacpasi-headphones-woman.webp"
                         alt=""
-                     loading="lazy" decoding="async" fetchPriority="low" />
+                        loading="lazy"
+                        decoding="async"
+                        fetchPriority="low"
+                    />
+
+                    <span className="portal-ad-wifi-badge">
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path d="M2 8.5C7.5 3.8 16.5 3.8 22 8.5"
+                                stroke="currentColor" strokeWidth="2"
+                                strokeLinecap="round" />
+                            <path d="M5.5 12C9.2 8.9 14.8 8.9 18.5 12"
+                                stroke="currentColor" strokeWidth="2"
+                                strokeLinecap="round" />
+                            <path d="M9 15.5C10.8 14 13.2 14 15 15.5"
+                                stroke="currentColor" strokeWidth="2"
+                                strokeLinecap="round" />
+                            <circle cx="12" cy="19" r="1.5" fill="currentColor" />
+                        </svg>
+                    </span>
                 </div>
 
                 {/* Maudhui ya matangazo yanabadilika */}
@@ -315,24 +326,16 @@ function AdvertisementCarousel({ advertisements = [] }) {
 
                         {imagesToShow.length > 0 ? (
                             <div className="portal-ad-product-slider">
-                                <img
-                                    src={imagesToShow[imageIndex % imagesToShow.length]}
-                                    alt={activeAd.title || 'Picha ya bidhaa'}
-                                    className="portal-ad-product-image"
-                                 loading="lazy" decoding="async" fetchPriority="low" />
-                                {imagesToShow.length > 1 && (
-                                    <div className="portal-ad-product-dots">
-                                        {imagesToShow.map((image, index) => (
-                                            <button
-                                                key={`${image}-${index}`}
-                                                type="button"
-                                                className={index === imageIndex ? 'active' : ''}
-                                                onClick={() => setImageIndex(index)}
-                                                aria-label={`Picha ${index + 1}`}
-                                            />
-                                        ))}
-                                    </div>
-                                )}
+                                {imagesToShow.map((image, index) => (
+                                    <img
+                                        key={`${image}-${index}`}
+                                        src={image}
+                                        alt={`${activeAd.title || 'Bidhaa'} ${index + 1}`}
+                                        className="portal-ad-product-image"
+                                        loading="lazy"
+                                        decoding="async"
+                                    />
+                                ))}
                             </div>
                         ) : logoPath ? (
                             <img
@@ -350,17 +353,28 @@ function AdvertisementCarousel({ advertisements = [] }) {
                             <p>{activeAd.message}</p>
                         )}
 
-                        {destinationUrl && activeAd.cta_text && (
+                        <div className="portal-ad-actions">
+                            {destinationUrl && activeAd.cta_text && (
+                                <a
+                                    className="portal-ad-cta"
+                                    href={destinationUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    {activeAd.cta_text}
+                                    <span aria-hidden="true"> →</span>
+                                </a>
+                            )}
+
                             <a
-                                className="portal-ad-cta"
-                                href={destinationUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                                className="portal-ad-support"
+                                href="tel:+255746856656"
+                                aria-label="Piga simu NACPASI Support"
                             >
-                                {activeAd.cta_text}
-                                <span aria-hidden="true"> →</span>
+                                <span aria-hidden="true">☎</span>
+                                0746 856 656
                             </a>
-                        )}
+                        </div>
 
                     </div>
                 </div>

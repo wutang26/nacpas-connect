@@ -2272,3 +2272,161 @@
         margin-bottom: 8px;
     }
 }
+
+
+
+/* =========================================
+   NACPASI ADVERTISEMENT - SUPPORT + PRODUCTS
+========================================= */
+
+.portal-ad-person {
+    position: relative;
+}
+
+.portal-ad-person img {
+    transform: translateY(-8px);
+}
+
+.portal-ad-wifi-badge {
+    position: absolute;
+    z-index: 4;
+    top: 17px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 39px;
+    height: 39px;
+    border: 1px solid rgba(255,255,255,.75);
+    border-radius: 50%;
+    background: rgba(255,255,255,.96);
+    color: #087a49;
+    box-shadow: 0 5px 16px rgba(0,0,0,.18);
+}
+
+.portal-ad-wifi-badge svg {
+    display: block;
+    width: 23px;
+    height: 23px;
+}
+
+.portal-ad-product-slider {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 76px;
+    margin: 0 0 12px;
+    padding: 4px 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255,255,255,.55) transparent;
+}
+
+.portal-ad-product-image {
+    display: block;
+    flex: 0 0 auto;
+    width: clamp(76px, 10vw, 112px);
+    height: 76px;
+    padding: 0;
+    object-fit: contain;
+    background: transparent;
+    box-shadow: none;
+    mix-blend-mode: multiply;
+}
+
+.portal-ad-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 16px;
+}
+
+.portal-ad-actions .portal-ad-cta {
+    margin-top: 0;
+}
+
+.portal-ad-support {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 39px;
+    padding: 9px 14px;
+    border: 1px solid rgba(255,255,255,.75);
+    border-radius: 9px;
+    background: rgba(255,255,255,.14);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background .2s ease, transform .2s ease;
+}
+
+.portal-ad-support:hover {
+    background: rgba(255,255,255,.27);
+    transform: translateY(-1px);
+}
+
+.portal-ad-support span {
+    font-size: 16px;
+}
+
+@media (max-width: 600px) {
+    .portal-ad-product-slider {
+        min-height: 65px;
+        gap: 7px;
+        margin-bottom: 8px;
+    }
+
+    .portal-ad-product-image {
+        width: 76px;
+        height: 65px;
+    }
+
+    .portal-ad-actions {
+        gap: 7px;
+        margin-top: 11px;
+    }
+
+    .portal-ad-actions .portal-ad-cta,
+    .portal-ad-support {
+        min-height: 34px;
+        padding: 8px 10px;
+        font-size: 10px;
+    }
+
+    .portal-ad-wifi-badge {
+        top: 12px;
+        width: 32px;
+        height: 32px;
+    }
+
+    .portal-ad-wifi-badge svg {
+        width: 19px;
+        height: 19px;
+    }
+}
+
+@media (max-width: 360px) {
+    .portal-ad-product-image {
+        width: 66px;
+        height: 58px;
+    }
+
+    .portal-ad-support {
+        padding: 7px 8px;
+        font-size: 9px;
+    }
+}

@@ -52,6 +52,7 @@ class HotspotController extends Controller
                 'title',
                 'message',
                 'image_path',
+                'images',
                 'logo_path',
                 'image_alt',
                 'cta_text',
