@@ -426,6 +426,314 @@ class FastLipaNetworkFulfillmentTest extends TestCase
         $this->assertDatabaseCount('network_commands', 0);
     }
 
+    public function test_fastlipa_recovery_can_resume_when_payment_failed_before_wifi_session_creation(): void
+    {
+        Queue::fake();
+
+        $this->startSession();
+
+        $sessionHash = hash(
+            'sha256',
+            $this->app['session']->getId()
+        );
+
+        $fixture = $this->createFixture('mikrotik');
+
+        // The payment is verified, but fulfillment never created a session.
+        $fixture['subscription']->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $fixture['context']->update([
+            'session_hash' => $sessionHash,
+            'context_status' => 'attached',
+            'authorization_status' => 'failed',
+            'wifi_session_id' => null,
+            'expires_at' => now()->subMinutes(5),
+            'last_error' => 'Attached portal context is incomplete or expired.',
+        ]);
+
+        $freshContext = WifiPortalContext::create([
+            'context_token' => (string) str()->uuid(),
+            'session_hash' => $sessionHash,
+            'site_id' => $fixture['site']->id,
+            'payment_id' => null,
+            'subscription_id' => null,
+            'wifi_session_id' => null,
+            'provider' => 'mikrotik',
+            'network_integration_id' => $fixture['integration']->id,
+            'device_id' => $fixture['device']->id,
+            'identity_verified_at' => now(),
+            'client_mac' => 'AA:BB:CC:DD:EE:91',
+            'client_ip' => '192.168.10.192',
+            'context_status' => 'captured',
+            'authorization_status' => 'not_started',
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        $response = $this
+            ->withCookie(
+                config('session.cookie'),
+                $this->app['session']->getId()
+            )
+            ->post(route('portal.payment.recover', [
+                'site' => $fixture['site']->slug,
+                'reference' => $fixture['payment']->internal_reference,
+            ]));
+
+        $this->assertSame(
+            302,
+            $response->getStatusCode(),
+            'Pre-session recovery response: ' . $response->getContent()
+        );
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $fixture['payment']->id,
+            'status' => 'successful',
+        ]);
+
+        // The package remains pending until MikroTik confirms authorization.
+        $this->assertDatabaseHas('subscriptions', [
+            'id' => $fixture['subscription']->id,
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $this->assertDatabaseCount('wifi_sessions', 1);
+
+        $wifiSession = \App\Models\WifiSession::query()
+            ->where('subscription_id', $fixture['subscription']->id)
+            ->firstOrFail();
+
+        $this->assertSame('pending', $wifiSession->status);
+        $this->assertSame($fixture['device']->id, (int) $wifiSession->device_id);
+        $this->assertSame('192.168.10.192', $wifiSession->client_ip);
+        $this->assertSame(
+            strtoupper('AA:BB:CC:DD:EE:91'),
+            strtoupper(str_replace('-', ':', $wifiSession->client_mac))
+        );
+        $this->assertNull($wifiSession->ended_at);
+
+        $this->assertDatabaseCount('wifi_session_credentials', 1);
+
+        $this->assertDatabaseHas('wifi_session_credentials', [
+            'wifi_session_id' => $wifiSession->id,
+            'status' => 'pending',
+            'revoked_at' => null,
+            'browser_session_hash' => $sessionHash,
+        ]);
+
+        $this->assertDatabaseCount('network_commands', 1);
+
+        $this->assertDatabaseHas('network_commands', [
+            'wifi_session_id' => $wifiSession->id,
+            'network_integration_id' => $fixture['integration']->id,
+            'device_id' => $fixture['device']->id,
+            'command_type' => 'provision_hotspot_user',
+            'status' => 'pending',
+        ]);
+
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $freshContext->id,
+            'payment_id' => $fixture['payment']->id,
+            'subscription_id' => $fixture['subscription']->id,
+            'wifi_session_id' => $wifiSession->id,
+            'context_status' => 'attached',
+            'authorization_status' => 'queued',
+        ]);
+
+        // The expired original context remains as the audit record.
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $fixture['context']->id,
+            'payment_id' => $fixture['payment']->id,
+            'authorization_status' => 'failed',
+            'wifi_session_id' => null,
+        ]);
+
+        Queue::assertNothingPushed();
+    }
+
+
+    private function attemptPreSessionRecovery(array $options = []): array
+    {
+        Queue::fake();
+
+        $this->startSession();
+
+        $sessionHash = hash('sha256', $this->app['session']->getId());
+        $fixture = $this->createFixture('mikrotik');
+
+        $fixture['subscription']->update(
+            !empty($options['expired_subscription'])
+                ? [
+                    'status' => 'active',
+                    'starts_at' => now()->subHours(4),
+                    'expires_at' => now()->subHour(),
+                    'activated_at' => now()->subHours(4),
+                ]
+                : [
+                    'status' => 'pending',
+                    'starts_at' => null,
+                    'expires_at' => null,
+                    'activated_at' => null,
+                ]
+        );
+
+        $fixture['context']->update([
+            'session_hash' => $options['old_session_hash'] ?? $sessionHash,
+            'context_status' => 'attached',
+            'authorization_status' => 'failed',
+            'wifi_session_id' => null,
+            'expires_at' => now()->subMinutes(5),
+            'last_error' => 'Attached portal context is incomplete or expired.',
+        ]);
+
+        WifiPortalContext::create([
+            'context_token' => (string) str()->uuid(),
+            'session_hash' => $sessionHash,
+            'site_id' => $fixture['site']->id,
+            'payment_id' => null,
+            'subscription_id' => null,
+            'wifi_session_id' => null,
+            'provider' => 'mikrotik',
+            'network_integration_id' => $fixture['integration']->id,
+            'device_id' => $fixture['device']->id,
+            'identity_verified_at' => now(),
+            'client_mac' => $options['fresh_mac'] ?? 'AA:BB:CC:DD:EE:91',
+            'client_ip' => '192.168.10.192',
+            'context_status' => 'captured',
+            'authorization_status' => 'not_started',
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        if (!empty($options['previous_session'])) {
+            \App\Models\WifiSession::create([
+                'site_id' => $fixture['site']->id,
+                'subscription_id' => $fixture['subscription']->id,
+                'customer_id' => $fixture['customer']->id,
+                'device_id' => $fixture['device']->id,
+                'client_mac' => 'AA:BB:CC:DD:EE:91',
+                'client_ip' => '192.168.10.191',
+                'started_at' => now()->subHours(2),
+                'expires_at' => now()->subHour(),
+                'ended_at' => now()->subHour(),
+                'status' => 'expired',
+            ]);
+        }
+
+        $response = $this
+            ->withCookie(
+                config('session.cookie'),
+                $this->app['session']->getId()
+            )
+            ->post(route('portal.payment.recover', [
+                'site' => $fixture['site']->slug,
+                'reference' => $fixture['payment']->internal_reference,
+            ]));
+
+        return compact('fixture', 'response');
+    }
+
+    private function assertPreSessionRecoveryWasRejected(
+        array $attempt,
+        int $expectedExistingSessions = 0
+    ): void {
+        $this->assertSame(
+            409,
+            $attempt['response']->getStatusCode(),
+            'Recovery should be rejected with HTTP 409.'
+        );
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $attempt['fixture']['payment']->id,
+            'status' => 'successful',
+        ]);
+
+        $this->assertDatabaseCount(
+            'wifi_sessions',
+            $expectedExistingSessions
+        );
+
+        $this->assertDatabaseCount('wifi_session_credentials', 0);
+        $this->assertDatabaseCount('network_commands', 0);
+
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $attempt['fixture']['context']->id,
+            'authorization_status' => 'failed',
+            'wifi_session_id' => null,
+        ]);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_pre_session_recovery_rejects_a_different_browser_session(): void
+    {
+        $attempt = $this->attemptPreSessionRecovery([
+            'old_session_hash' => hash('sha256', 'different-browser-session'),
+        ]);
+
+        $this->assertPreSessionRecoveryWasRejected($attempt);
+    }
+
+    public function test_pre_session_recovery_rejects_a_different_mac_address(): void
+    {
+        $attempt = $this->attemptPreSessionRecovery([
+            'fresh_mac' => 'AA:BB:CC:DD:EE:92',
+        ]);
+
+        $this->assertPreSessionRecoveryWasRejected($attempt);
+    }
+
+    public function test_pre_session_recovery_rejects_an_expired_subscription(): void
+    {
+        $attempt = $this->attemptPreSessionRecovery([
+            'expired_subscription' => true,
+        ]);
+
+        $this->assertPreSessionRecoveryWasRejected($attempt);
+    }
+
+    public function test_pre_session_recovery_rejects_when_an_old_wifi_session_exists(): void
+    {
+        $attempt = $this->attemptPreSessionRecovery([
+            'previous_session' => true,
+        ]);
+
+        $this->assertPreSessionRecoveryWasRejected($attempt, 1);
+    }
+
+    public function test_pre_session_recovery_accepts_same_mac_with_hyphen_format(): void
+    {
+        $attempt = $this->attemptPreSessionRecovery([
+            'fresh_mac' => 'aa-bb-cc-dd-ee-91',
+        ]);
+
+        $this->assertSame(302, $attempt['response']->getStatusCode());
+
+        $this->assertDatabaseCount('wifi_sessions', 1);
+
+        $wifiSession = \App\Models\WifiSession::query()
+            ->where('subscription_id', $attempt['fixture']['subscription']->id)
+            ->firstOrFail();
+
+        // DeviceClaimService normalizes the MAC before storing the session.
+        $this->assertSame('AA:BB:CC:DD:EE:91', $wifiSession->client_mac);
+
+        $this->assertDatabaseHas('network_commands', [
+            'wifi_session_id' => $wifiSession->id,
+            'device_id' => $attempt['fixture']['device']->id,
+            'command_type' => 'provision_hotspot_user',
+            'status' => 'pending',
+        ]);
+
+        Queue::assertNothingPushed();
+    }
+
     public function test_fastlipa_recovery_reuses_the_original_session_credential_and_command(): void
     {
         Queue::fake();

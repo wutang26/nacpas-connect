@@ -625,6 +625,149 @@ class PaymentController extends Controller
                 'Kifurushi hakijathibitishwa.'
             );
 
+            /*
+             * Recover payments that failed before a WiFi session,
+             * credential or provisioning command was created.
+             */
+            $preSessionContexts = WifiPortalContext::query()
+                ->where('payment_id', $payment->id)
+                ->where('subscription_id', $subscription->id)
+                ->where('site_id', $site->id)
+                ->where('provider', 'mikrotik')
+                ->where('authorization_status', 'failed')
+                ->whereNull('wifi_session_id')
+                ->whereNotNull('session_hash')
+                ->whereNotNull('identity_verified_at')
+                ->whereNotNull('client_mac')
+                ->whereNotNull('device_id')
+                ->whereNotNull('network_integration_id')
+                ->lockForUpdate()
+                ->get();
+
+            $hasPreviousSession = WifiPortalContext::query()
+                ->where('payment_id', $payment->id)
+                ->whereNotNull('wifi_session_id')
+                ->exists();
+
+            if ($preSessionContexts->isNotEmpty() && ! $hasPreviousSession) {
+                $oldContext = $preSessionContexts->sortByDesc('id')->first();
+
+                $normalizeMac = static fn ($mac) => strtoupper(
+                    str_replace('-', ':', trim((string) $mac))
+                );
+
+                $hasConflictingContext = $preSessionContexts->contains(
+                    function ($context) use ($oldContext, $normalizeMac) {
+                        return
+                            $normalizeMac($context->client_mac) !==
+                                $normalizeMac($oldContext->client_mac) ||
+                            (int) $context->device_id !== (int) $oldContext->device_id ||
+                            (int) $context->network_integration_id !==
+                                (int) $oldContext->network_integration_id ||
+                            ! hash_equals(
+                                (string) $oldContext->session_hash,
+                                (string) $context->session_hash
+                            );
+                    }
+                );
+
+                abort_if(
+                    $hasConflictingContext,
+                    409,
+                    'Taarifa za kifaa cha awali zina utata. Msimamizi anahitaji kukagua.'
+                );
+
+                abort_unless(
+                    hash_equals(
+                        (string) $oldContext->session_hash,
+                        $sessionHash
+                    ),
+                    409,
+                    'Recovery inahitaji browser session ileile iliyotumika kufanya malipo.'
+                );
+
+                // Do not silently restart an expired or previously activated package.
+                abort_unless(
+                    $subscription->status === 'pending' &&
+                    ! $subscription->starts_at &&
+                    ! $subscription->expires_at &&
+                    ! $subscription->activated_at,
+                    409,
+                    'Kifurushi hiki hakiruhusiwi kuanzishwa upya moja kwa moja.'
+                );
+
+                // A session from an earlier attempt needs manual reconciliation.
+                abort_if(
+                    WifiSession::query()
+                        ->where('subscription_id', $subscription->id)
+                        ->exists(),
+                    409,
+                    'WiFi session ya awali ipo. Msimamizi anahitaji kukagua.'
+                );
+
+                $freshContext = WifiPortalContext::query()
+                    ->where('site_id', $site->id)
+                    ->where('provider', 'mikrotik')
+                    ->where('session_hash', $sessionHash)
+                    ->whereNull('payment_id')
+                    ->whereNull('subscription_id')
+                    ->whereNull('wifi_session_id')
+                    ->where('context_status', 'captured')
+                    ->where('authorization_status', 'not_started')
+                    ->whereNotNull('identity_verified_at')
+                    ->where('device_id', $oldContext->device_id)
+                    ->where(
+                        'network_integration_id',
+                        $oldContext->network_integration_id
+                    )
+                    ->where('expires_at', '>', now())
+                    ->lockForUpdate()
+                    ->latest('id')
+                    ->get()
+                    ->first(fn ($context) =>
+                        $normalizeMac($context->client_mac) ===
+                        $normalizeMac($oldContext->client_mac)
+                    );
+
+                abort_unless(
+                    $freshContext,
+                    409,
+                    'Fungua captive portal kupitia kifaa kilekile na subiri uthibitisho wa MikroTik.'
+                );
+
+                abort_unless(
+                    filter_var($freshContext->client_ip, FILTER_VALIDATE_IP),
+                    409,
+                    'IP address ya kifaa haijathibitishwa.'
+                );
+
+                $integration = NetworkIntegration::query()
+                    ->whereKey($freshContext->network_integration_id)
+                    ->where('site_id', $site->id)
+                    ->where('provider', 'mikrotik')
+                    ->where('status', 'active')
+                    ->where('router_device_id', $freshContext->device_id)
+                    ->first();
+
+                abort_unless(
+                    $integration,
+                    409,
+                    'MikroTik integration haijathibitishwa.'
+                );
+
+                // Attach the new verified context to the original payment.
+                // FastLipa fulfillment will create the session and credential.
+                $freshContext->update([
+                    'payment_id' => $payment->id,
+                    'subscription_id' => $subscription->id,
+                    'context_status' => 'attached',
+                    'authorization_status' => 'not_started',
+                    'last_error' => null,
+                ]);
+
+                return $payment->fresh();
+            }
+
             // The original paid context establishes the device identity.
             $oldContexts = WifiPortalContext::query()
                 ->where('payment_id', $payment->id)
