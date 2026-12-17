@@ -925,6 +925,16 @@ Route::middleware(['auth', 'verified'])
             ->middleware('permission:advertising.submit')
             ->name('store');
 
+        Route::get('/{advertisement}/edit', 'edit')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.manage')
+            ->name('edit');
+
+        Route::put('/{advertisement}', 'update')
+            ->whereNumber('advertisement')
+            ->middleware('permission:advertising.manage')
+            ->name('update');
+
         Route::post('/{advertisement}/assign', 'assign')
             ->whereNumber('advertisement')
             ->middleware('permission:advertising.manage')
@@ -954,6 +964,7 @@ Route::middleware(['auth', 'verified'])
             ->whereNumber('advertisement')
             ->middleware('permission:advertising.publish')
             ->name('deactivate');
+
     });
 
 

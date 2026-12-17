@@ -140,6 +140,7 @@ export default function Index({
     const canReview = Boolean(permissions.canReview);
     const canApprove = Boolean(permissions.canApprove);
     const canPublish = Boolean(permissions.canPublish);
+    const canManage = Boolean(permissions.canManage);
 
     return (
         <AuthenticatedLayout>
@@ -409,6 +410,15 @@ export default function Index({
 
                                                         {!isUnassigned && (
                                                             <>
+                                                                {canManage && (
+                                                                    <Link
+                                                                        href={`/advertisements/${advertisement.id}/edit`}
+                                                                        className="ad-button ad-button-light"
+                                                                    >
+                                                                        Hariri
+                                                                    </Link>
+                                                                )}
+
                                                                 {advertisement.status === 'submitted' && canReview && (
                                                                     <button
                                                                         type="button"

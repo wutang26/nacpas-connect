@@ -434,22 +434,6 @@ class AdvertisementController extends Controller
             )
             : null;
 
-        // Advertisement::create([
-        //     ...collect($validated)->except([
-        //         'image',
-        //         'logo',
-        //         'organization_id',
-        //         'site_id',
-        //     ])->all(),
-        //     'organization_id' => $organization->id,
-        //     'site_id' => $site?->id,
-        //     'image_path' => $imagePath,
-        //     'logo_path' => $logoPath,
-        //     'status' => Advertisement::STATUS_SUBMITTED,
-        //     'is_active' => false,
-        //     'submitted_by' => $request->user()->id,
-        //     'submitted_at' => now(),
-        // ]);
 
         Advertisement::create([
     ...collect($validated)->except([
@@ -595,4 +579,171 @@ class AdvertisementController extends Controller
 
         return back()->with('success', 'Tangazo limesitishwa.');
     }
+
+
+public function edit(
+    Request $request,
+    Advertisement $advertisement
+): Response {
+    $this->manageableAdvertisement($request, $advertisement);
+
+    $imagePaths = $advertisement->images ?: [];
+
+    if (empty($imagePaths) && $advertisement->image_path) {
+        $imagePaths = [$advertisement->image_path];
+    }
+
+    $images = collect($imagePaths)
+        ->filter()
+        ->map(fn ($path) => [
+            'path' => $path,
+            'url' => Storage::disk('public')->url($path),
+        ])
+        ->values();
+
+    return Inertia::render('Advertisements/Create', [
+        'organizations' => $this->manageableOrganizations($request)
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get(['id', 'name']),
+
+        'sites' => $this->manageableSites($request)
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get(['id', 'organization_id', 'name']),
+
+        'siteOnly' => !$this->isSuperAdmin($request)
+            && $request->user()->hasRole('site_manager'),
+
+        'advertisement' => [
+            'id' => $advertisement->id,
+            'organization_id' => $advertisement->organization_id,
+            'site_id' => $advertisement->site_id,
+            'organization_name' => Organization::query()
+                ->whereKey($advertisement->organization_id)
+                ->value('name'),
+            'site_name' => $advertisement->site_id
+                ? Site::query()->whereKey($advertisement->site_id)->value('name')
+                : null,
+            'advertiser_name' => $advertisement->advertiser_name,
+            'business_name' => $advertisement->business_name,
+            'contact_name' => $advertisement->contact_name,
+            'contact_email' => $advertisement->contact_email,
+            'contact_phone' => $advertisement->contact_phone,
+            'title' => $advertisement->title,
+            'message' => $advertisement->message,
+            'image_alt' => $advertisement->image_alt,
+            'cta_text' => $advertisement->cta_text,
+            'destination_url' => $advertisement->destination_url,
+            'starts_at' => $advertisement->starts_at?->format('Y-m-d\TH:i'),
+            'ends_at' => $advertisement->ends_at?->format('Y-m-d\TH:i'),
+            'images' => $images,
+        ],
+    ]);
+}
+
+public function update(
+    Request $request,
+    Advertisement $advertisement
+): RedirectResponse {
+    $this->manageableAdvertisement($request, $advertisement);
+
+    $validated = $request->validate([
+        'advertiser_name' => ['required', 'string', 'max:150'],
+        'business_name' => ['nullable', 'string', 'max:150'],
+        'contact_name' => ['nullable', 'string', 'max:150'],
+        'contact_email' => ['nullable', 'email', 'max:150'],
+        'contact_phone' => ['nullable', 'string', 'max:30'],
+        'title' => ['required', 'string', 'max:150'],
+        'message' => ['required', 'string', 'max:500'],
+        'images' => ['nullable', 'array', 'max:5'],
+        'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        'image_alt' => ['nullable', 'string', 'max:180'],
+        'cta_text' => ['nullable', 'string', 'max:50'],
+        'destination_url' => [
+            'nullable',
+            'url',
+            'max:2048',
+            'regex:/^https:\/\/.+/i',
+        ],
+        'starts_at' => ['nullable', 'date'],
+        'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
+    ]);
+
+    $oldImagePaths = $advertisement->images ?: [];
+
+    if (empty($oldImagePaths) && $advertisement->image_path) {
+        $oldImagePaths = [$advertisement->image_path];
+    }
+
+    $newImagePaths = [];
+
+    if ($request->hasFile('images')) {
+        $imageOptimizer = app(
+            \App\Services\AdvertisementImageOptimizer::class
+        );
+
+        $newImagePaths = collect($request->file('images'))
+            ->map(fn ($image) => $imageOptimizer->store(
+                $image,
+                'nacpasi/advertisements',
+                1280,
+                80
+            ))
+            ->values()
+            ->all();
+    }
+
+    $imagePaths = !empty($newImagePaths)
+        ? $newImagePaths
+        : $oldImagePaths;
+
+    try {
+        $advertisement->update([
+            ...collect($validated)->except('images')->all(),
+
+            'images' => $imagePaths,
+            'image_path' => $imagePaths[0] ?? null,
+
+            // Editing requires a fresh approval workflow.
+            'status' => Advertisement::STATUS_SUBMITTED,
+            'is_active' => false,
+
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+            'review_notes' => null,
+            'approved_by' => null,
+            'approved_at' => null,
+            'published_by' => null,
+            'published_at' => null,
+            'rejection_reason' => null,
+        ]);
+    } catch (\Throwable $exception) {
+        foreach ($newImagePaths as $path) {
+            Storage::disk('public')->delete($path);
+        }
+
+        throw $exception;
+    }
+
+    // Delete replaced images only after the database update succeeds.
+    if (!empty($newImagePaths)) {
+        $pathsToDelete = array_diff(
+            $oldImagePaths,
+            $newImagePaths
+        );
+
+        foreach ($pathsToDelete as $path) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+
+    return redirect()
+        ->route('advertisements.index')
+        ->with(
+            'success',
+            'Tangazo limehaririwa na kurudishwa kwenye ukaguzi.'
+        );
+}
+
 }

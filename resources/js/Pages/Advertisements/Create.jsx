@@ -21,37 +21,40 @@ export default function Create({
     organizations = [],
     sites = [],
     siteOnly = false,
+    advertisement = null,
 }) {
     const {
         data,
         setData,
         post,
+        transform,
         processing,
         errors,
     } = useForm({
-        organization_id: '',
-        site_id: '',
-        advertiser_name: '',
-        business_name: '',
-        contact_name: '',
-        contact_email: '',
-        contact_phone: '',
-        title: '',
-        message: '',
-        // image: null,
+        organization_id: advertisement?.organization_id ?? '',
+        site_id: advertisement?.site_id ?? '',
+        advertiser_name: advertisement?.advertiser_name ?? '',
+        business_name: advertisement?.business_name ?? '',
+        contact_name: advertisement?.contact_name ?? '',
+        contact_email: advertisement?.contact_email ?? '',
+        contact_phone: advertisement?.contact_phone ?? '',
+        title: advertisement?.title ?? '',
+        message: advertisement?.message ?? '',
         images: [],
         logo: null,
-        image_alt: '',
-        cta_text: '',
-        destination_url: '',
-        starts_at: '',
-        ends_at: '',
+        image_alt: advertisement?.image_alt ?? '',
+        cta_text: advertisement?.cta_text ?? '',
+        destination_url: advertisement?.destination_url ?? '',
+        starts_at: advertisement?.starts_at ?? '',
+        ends_at: advertisement?.ends_at ?? '',
     });
 
     // const [imagePreview, setImagePreview] = useState(null);
 
     const [imagePreviews, setImagePreviews] = useState([]);
     const [logoPreview, setLogoPreview] = useState(null);
+
+    const existingImages = advertisement?.images ?? [];
 
     const availableSites = useMemo(
         () => sites.filter(
@@ -106,21 +109,33 @@ export default function Create({
     const submit = (event) => {
         event.preventDefault();
 
-        post('/advertisements', {
+        const options = {
             forceFormData: true,
             preserveScroll: true,
-        });
+        };
+
+        if (advertisement?.id) {
+            transform(formData => ({
+                ...formData,
+                _method: 'put',
+            }));
+
+            post(`/advertisements/${advertisement.id}`, options);
+            return;
+        }
+
+        post('/advertisements', options);
     };
 
     return (
         <AuthenticatedLayout>
-            <Head title="Tengeneza Tangazo" />
+            <Head title={advertisement ? "Hariri Tangazo" : "Tengeneza Tangazo"} />
 
             <main className="ad-page">
                 <header className="ad-page-header">
                     <div>
                         <span className="ad-eyebrow">NACPASI CONNECT</span>
-                        <h1>Tengeneza Tangazo</h1>
+                        <h1>{advertisement ? "Hariri Tangazo" : "Tengeneza Tangazo"}</h1>
                         <p>
                             Jaza taarifa za tangazo na uchague eneo
                             litakalolionyesha kwenye captive portal.
@@ -137,11 +152,11 @@ export default function Create({
 
                 <section className="ad-create-panel">
                     <div className="ad-create-intro">
-                        <h2>Taarifa za tangazo jipya</h2>
+                        <h2>{advertisement ? "Badilisha taarifa za tangazo" : "Taarifa za tangazo jipya"}</h2>
                         <p>
-                            Tangazo litapokelewa kwa ajili ya ukaguzi.
-                            Halitaonekana kwa wateja mpaka liidhinishwe
-                            na kuchapishwa.
+                            {advertisement
+                                ? "Baada ya kuhifadhi mabadiliko, tangazo litarudishwa kwenye ukaguzi."
+                                : "Tangazo litapokelewa kwa ajili ya ukaguzi. Halitaonekana kwa wateja mpaka liidhinishwe na kuchapishwa."}
                         </p>
                     </div>
 
@@ -151,70 +166,91 @@ export default function Create({
                                 <span>01</span>
                                 <div>
                                     <h3>Eneo la tangazo</h3>
-                                    <p>Chagua organization na site husika.</p>
+                                    <p>
+                                        {advertisement
+                                            ? "Eneo lililopangiwa tangazo hili."
+                                            : "Chagua organization na site husika."}
+                                    </p>
                                 </div>
                             </div>
 
-                            <div className="ad-create-grid">
-                                {!siteOnly && (
+                            {advertisement ? (
+                                <div className="ad-create-grid">
+                                    <Field label="Organization">
+                                        <input
+                                            value={advertisement.organization_name || "Haijapatikana"}
+                                            readOnly
+                                        />
+                                    </Field>
+
+                                    <Field label="Site">
+                                        <input
+                                            value={advertisement.site_name || "Organization nzima"}
+                                            readOnly
+                                        />
+                                    </Field>
+
+                                    <p>
+                                        Kubadilisha eneo la tangazo kunafanyika kupitia
+                                        kitendo cha Pangia, si kwenye fomu ya Edit.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="ad-create-grid">
+                                    {!siteOnly && (
+                                        <Field
+                                            label="Organization"
+                                            required
+                                            error={errors.organization_id}
+                                        >
+                                            <select
+                                                value={data.organization_id}
+                                                required
+                                                onChange={event => {
+                                                    setData('organization_id', event.target.value);
+                                                    setData('site_id', '');
+                                                }}
+                                            >
+                                                <option value="">Chagua organization</option>
+                                                {organizations.map(organization => (
+                                                    <option key={organization.id} value={organization.id}>
+                                                        {organization.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                    )}
+
                                     <Field
-                                        label="Organization"
-                                        required
-                                        error={errors.organization_id}
+                                        label={siteOnly ? "Site yako" : "Site"}
+                                        required={siteOnly}
+                                        error={errors.site_id}
                                     >
                                         <select
-                                            value={data.organization_id}
-                                            required
-                                            onChange={event => {
-                                                setData('organization_id', event.target.value);
-                                                setData('site_id', '');
-                                            }}
+                                            value={data.site_id}
+                                            required={siteOnly}
+                                            disabled={!siteOnly && !data.organization_id}
+                                            onChange={event => setData('site_id', event.target.value)}
                                         >
-                                            <option value="">Chagua organization</option>
-                                            {organizations.map(organization => (
-                                                <option
-                                                    key={organization.id}
-                                                    value={organization.id}
-                                                >
-                                                    {organization.name}
+                                            <option value="">
+                                                {siteOnly
+                                                    ? "Chagua site unayosimamia"
+                                                    : "Organization nzima"}
+                                            </option>
+                                            {(siteOnly ? sites : availableSites).map(site => (
+                                                <option key={site.id} value={site.id}>
+                                                    {site.name}
                                                 </option>
                                             ))}
                                         </select>
-                                    </Field>
-                                )}
-
-                                <Field
-                                    label={siteOnly ? "Site yako" : "Site"}
-                                    required={siteOnly}
-                                    error={errors.site_id}
-                                >
-                                    <select
-                                        value={data.site_id}
-                                        required={siteOnly}
-                                        disabled={!siteOnly && !data.organization_id}
-                                        onChange={event => setData(
-                                            'site_id',
-                                            event.target.value
-                                        )}
-                                    >
-                                        <option value="">
+                                        <small>
                                             {siteOnly
-                                                ? "Chagua site unayosimamia"
-                                                : "Organization nzima"}
-                                        </option>
-                                        {(siteOnly ? sites : availableSites).map(site => (
-                                            <option key={site.id} value={site.id}>
-                                                {site.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <small>
-                                        {siteOnly
-                                            ? "Tangazo litaunganishwa na site yako tu."
-                                            : "Ukiacha wazi, tangazo litalengwa kwa organization nzima."}
-                                    </small>
-                                </Field>
-                            </div>
+                                                ? "Tangazo litaunganishwa na site yako tu."
+                                                : "Ukiacha wazi, tangazo litalengwa kwa organization nzima."}
+                                        </small>
+                                    </Field>
+                                </div>
+                            )}
                         </section>
 
                         <section className="ad-create-section">
@@ -441,6 +477,23 @@ export default function Create({
                                         Kila picha isizidi 5MB.
                                     </small>
 
+                                    {existingImages.length > 0 && imagePreviews.length === 0 && (
+                                        <div className="ad-create-images-preview">
+                                            {existingImages.map((image, index) => (
+                                                <div
+                                                    className="ad-create-image-item"
+                                                    key={image.path || index}
+                                                >
+                                                    <img
+                                                        src={image.url}
+                                                        alt={`Picha iliyopo ${index + 1}`}
+                                                    />
+                                                    <span>Picha iliyopo {index + 1}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
                                     {imagePreviews.length > 0 && (
                                         <div className="ad-create-images-preview">
                                             {imagePreviews.map((preview, index) => (
@@ -522,12 +575,11 @@ export default function Create({
                         </section>
 
                         <div className="ad-create-notice">
-                            <strong>Hatua za uchapishaji</strong>
+                            <strong>{advertisement ? "Ukaguzi baada ya kuhariri" : "Hatua za uchapishaji"}</strong>
                             <p>
-                                Tangazo litaanza katika hali ya
-                                Imepokelewa na halitakuwa active.
-                                Lazima likaguliwe, liidhinishwe na
-                                kuchapishwa kabla ya kuonekana kwa wateja.
+                                {advertisement
+                                    ? "Mabadiliko yakihifadhiwa, tangazo litarudi kwenye hali ya Imepokelewa, litazimwa, na litahitaji kukaguliwa, kuidhinishwa na kuchapishwa upya."
+                                    : "Tangazo litaanza katika hali ya Imepokelewa na halitakuwa active. Lazima likaguliwe, liidhinishwe na kuchapishwa kabla ya kuonekana kwa wateja."}
                             </p>
                         </div>
 
@@ -546,7 +598,9 @@ export default function Create({
                             >
                                 {processing
                                     ? 'Inahifadhi...'
-                                    : 'Wasilisha Tangazo'}
+                                    : advertisement
+                                        ? 'Hifadhi Mabadiliko'
+                                        : 'Wasilisha Tangazo'}
                             </button>
                         </div>
                     </form>
