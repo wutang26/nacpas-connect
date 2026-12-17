@@ -143,4 +143,50 @@ class PaymentPendingProviderTest extends TestCase
                 ->where('payment.reference', $fixture['reference'])
             );
     }
+
+    public function test_pending_payment_uses_latest_portal_context(): void
+    {
+        $fixture = $this->createPaymentFixture('mikrotik');
+
+        $siteId = DB::table('sites')
+            ->where('slug', $fixture['site'])
+            ->value('id');
+
+        $paymentId = DB::table('payments')
+            ->where('internal_reference', $fixture['reference'])
+            ->value('id');
+
+        $subscriptionId = DB::table('subscriptions')
+            ->where('reference', 'PPT-SUB-001')
+            ->value('id');
+
+        $latestContextId = DB::table('wifi_portal_contexts')->insertGetId([
+            'context_token' => (string) str()->uuid(),
+            'session_hash' => hash('sha256', 'payment-provider-latest-session'),
+            'site_id' => $siteId,
+            'payment_id' => $paymentId,
+            'subscription_id' => $subscriptionId,
+            'provider' => 'omada',
+            'context_status' => 'attached',
+            'authorization_status' => 'failed',
+            'created_at' => now()->addSecond(),
+            'updated_at' => now()->addSecond(),
+        ]);
+
+        $this->get(route('portal.payment.pending', $fixture))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Portal/PaymentPending')
+                ->where('payment.network_provider', 'omada')
+                ->where('payment.network_authorization_status', 'failed')
+                ->where('payment.recovery_available', false)
+            );
+
+        $this->assertDatabaseHas('wifi_portal_contexts', [
+            'id' => $latestContextId,
+            'payment_id' => $paymentId,
+            'authorization_status' => 'failed',
+        ]);
+    }
+
 }

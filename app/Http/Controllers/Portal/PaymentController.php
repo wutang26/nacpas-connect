@@ -1055,6 +1055,15 @@ class PaymentController extends Controller
                     'wifi_portal_contexts.site_id',
                     '=',
                     $site->id
+                )->whereRaw(
+                    'wifi_portal_contexts.id = (
+                        SELECT MAX(latest_context.id)
+                        FROM wifi_portal_contexts AS latest_context
+                        WHERE latest_context.payment_id = payments.id
+                          AND latest_context.subscription_id = subscriptions.id
+                          AND latest_context.site_id = ?
+                    )',
+                    [$site->id]
                 );
             })
             ->leftJoin(
