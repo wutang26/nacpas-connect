@@ -2493,3 +2493,75 @@
         height: 70px;
     }
 }
+
+/* =========================================
+   NACPASI PORTAL - TRANSPARENT PRODUCT IMAGES
+   + STABLE PRODUCT / SUPPORT ACTION ROW
+========================================= */
+
+/* Ondoa background nyeupe kwenye fremu za bidhaa */
+.portal-ad-product-slider {
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+}
+
+/* Hifadhi transparency ya picha zilizopakiwa */
+.portal-ad-product-image {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    mix-blend-mode: normal !important;
+    object-fit: contain;
+    animation: none !important;
+}
+
+/* Kitufe na Support vibaki kwenye mstari mmoja */
+.portal-ad-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+
+/* Zuia vitu viwili kuruka-ruka wakati wa animation */
+.portal-ad-actions .portal-ad-cta,
+.portal-ad-actions .portal-ad-support {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    margin-top: 0 !important;
+    transform: none;
+}
+
+/* Ukubwa unaofaa kwenye simu */
+@media (max-width: 600px) {
+    .portal-ad-actions {
+        flex-wrap: nowrap !important;
+        gap: 6px;
+        margin-top: 11px;
+    }
+
+    .portal-ad-actions .portal-ad-cta,
+    .portal-ad-actions .portal-ad-support {
+        min-height: 34px;
+        padding: 7px 9px;
+        font-size: 10px;
+    }
+}
+
+@media (max-width: 360px) {
+    .portal-ad-actions {
+        gap: 5px;
+    }
+
+    .portal-ad-actions .portal-ad-cta,
+    .portal-ad-actions .portal-ad-support {
+        padding: 6px 7px;
+        font-size: 9px;
+    }
+}
