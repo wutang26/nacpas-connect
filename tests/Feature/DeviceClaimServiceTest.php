@@ -541,6 +541,218 @@ class DeviceClaimServiceTest extends TestCase
         $this->assertDatabaseCount('wifi_sessions', 1);
     }
 
+    public function test_mikrotik_claim_stores_the_verified_router_device_id(): void
+    {
+        $fixture = $this->createFixture();
+
+        $device = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX S',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $session = app(DeviceClaimService::class)->claim(
+            self::ACCESS_TOKEN,
+            'AA:BB:CC:DD:EE:51',
+            '192.168.10.151',
+            $device->id
+        );
+
+        $this->assertSame($device->id, $session->device_id);
+        $this->assertDatabaseHas('wifi_sessions', [
+            'id' => $session->id,
+            'device_id' => $device->id,
+        ]);
+    }
+
+    public function test_mikrotik_claim_binds_an_existing_unbound_session(): void
+    {
+        $fixture = $this->createFixture();
+
+        $service = app(DeviceClaimService::class);
+
+        $original = $service->claim(
+            self::ACCESS_TOKEN,
+            'AA:BB:CC:DD:EE:52'
+        );
+
+        $this->assertNull($original->device_id);
+
+        $device = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX S',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $reused = $service->claim(
+            self::ACCESS_TOKEN,
+            'AA:BB:CC:DD:EE:52',
+            null,
+            $device->id
+        );
+
+        $this->assertSame($original->id, $reused->id);
+        $this->assertSame($device->id, $reused->device_id);
+        $this->assertDatabaseCount('wifi_sessions', 1);
+    }
+
+    public function test_claim_rejects_rebinding_a_session_to_another_router(): void
+    {
+        $fixture = $this->createFixture();
+
+        $firstDevice = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'First MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX S',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $secondDevice = Device::create([
+            'organization_id' => $fixture['site']->organization_id,
+            'site_id' => $fixture['site']->id,
+            'name' => 'Second MikroTik Router',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $service = app(DeviceClaimService::class);
+
+        $original = $service->claim(
+            self::ACCESS_TOKEN,
+            'AA:BB:CC:DD:EE:53',
+            null,
+            $firstDevice->id
+        );
+
+        try {
+            $service->claim(
+                self::ACCESS_TOKEN,
+                'AA:BB:CC:DD:EE:53',
+                null,
+                $secondDevice->id
+            );
+
+            $this->fail('A session must not be rebound to another router.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'The WiFi session is already bound to a different router device.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame(
+            $firstDevice->id,
+            $original->fresh()->device_id
+        );
+
+        $this->assertDatabaseCount('wifi_sessions', 1);
+    }
+
+    public function test_claim_rejects_a_device_that_is_not_a_router(): void
+    {
+        $fixture = $this->createFixture();
+
+        $device = Device::create([
+            'site_id' => $fixture['site']->id,
+            'name' => 'Test Access Point',
+            'vendor' => 'TP-Link',
+            'model' => 'EAP650',
+            'device_type' => 'access_point',
+            'status' => 'offline',
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'The router device is invalid or does not belong to this site.'
+        );
+
+        app(DeviceClaimService::class)->claim(
+            self::ACCESS_TOKEN,
+            'AA:BB:CC:DD:EE:54',
+            null,
+            $device->id
+        );
+    }
+
+    public function test_claim_rejects_a_router_from_another_site(): void
+    {
+        $fixture = $this->createFixture();
+
+        $otherSite = Site::create([
+            'organization_id' => $fixture['organization']->id,
+            'created_by' => $fixture['user']->id,
+            'name' => 'Another Test Site',
+            'code' => 'CLAIM-SITE-002',
+            'slug' => 'claim-site-002',
+            'status' => 'active',
+        ]);
+
+        $device = Device::create([
+            'site_id' => $otherSite->id,
+            'name' => 'Router At Another Site',
+            'vendor' => 'MikroTik',
+            'model' => 'hEX',
+            'device_type' => 'router',
+            'status' => 'offline',
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'The router device is invalid or does not belong to this site.'
+        );
+
+        app(DeviceClaimService::class)->claim(
+            self::ACCESS_TOKEN,
+            'AA:BB:CC:DD:EE:55',
+            null,
+            $device->id
+        );
+    }
+
+    public function test_fastlipa_claim_rejects_a_device_that_is_not_a_router(): void
+    {
+        $fixture = $this->createFixture();
+
+        $fixture['payment']->update([
+            'provider' => 'fastlipa',
+        ]);
+
+        $device = Device::create([
+            'site_id' => $fixture['site']->id,
+            'name' => 'Test Access Point',
+            'vendor' => 'TP-Link',
+            'model' => 'EAP650',
+            'device_type' => 'access_point',
+            'status' => 'offline',
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'The router device is invalid or does not belong to this site.'
+        );
+
+        app(DeviceClaimService::class)->claimForVerifiedPayment(
+            $fixture['payment'],
+            $fixture['subscription'],
+            'AA:BB:CC:DD:EE:56',
+            null,
+            $device->id
+        );
+    }
+
     private function createFixture(int $deviceLimit = 1): array
     {
         $user = User::factory()->create();

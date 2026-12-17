@@ -2,6 +2,7 @@
 
 namespace App\Services\Network;
 
+use App\Models\Device;
 use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\VoucherRedemption;
@@ -14,11 +15,18 @@ class DeviceClaimService
     public function claim(
         string $accessToken,
         string $clientMac,
-        ?string $clientIp = null
+        ?string $clientIp = null,
+        ?int $deviceId = null
     ): WifiSession {
         $accessToken = trim($accessToken);
         $clientMac = $this->normalizeMac($clientMac);
         $clientIp = $this->normalizeIp($clientIp);
+
+        if ($deviceId !== null && $deviceId < 1) {
+            throw new InvalidArgumentException(
+                'A valid router device ID is required.'
+            );
+        }
 
         if ($accessToken === '') {
             throw new InvalidArgumentException(
@@ -31,7 +39,8 @@ class DeviceClaimService
         return DB::transaction(function () use (
             $tokenHash,
             $clientMac,
-            $clientIp
+            $clientIp,
+            $deviceId
         ) {
             $subscription = Subscription::query()
                 ->where('access_token_hash', $tokenHash)
@@ -56,6 +65,13 @@ class DeviceClaimService
             ) {
                 throw new InvalidArgumentException(
                     'The subscription has expired.'
+                );
+            }
+
+            if ($deviceId !== null) {
+                $this->assertRouterDeviceBelongsToSite(
+                    $deviceId,
+                    (int) $subscription->site_id
                 );
             }
 
@@ -107,6 +123,27 @@ class DeviceClaimService
             );
 
             if ($existingSession) {
+                if (
+                    $deviceId !== null &&
+                    $existingSession->device_id !== null &&
+                    (int) $existingSession->device_id !== $deviceId
+                ) {
+                    throw new InvalidArgumentException(
+                        'The WiFi session is already bound to a different router device.'
+                    );
+                }
+
+                if (
+                    $deviceId !== null &&
+                    $existingSession->device_id === null
+                ) {
+                    $existingSession->update([
+                        'device_id' => $deviceId,
+                    ]);
+
+                    return $existingSession->fresh();
+                }
+
                 return $existingSession;
             }
 
@@ -119,6 +156,7 @@ class DeviceClaimService
                 'site_id' => $subscription->site_id,
                 'subscription_id' => $subscription->id,
                 'customer_id' => $subscription->customer_id,
+                'device_id' => $deviceId,
                 'client_mac' => $clientMac,
                 'client_ip' => $clientIp,
                 'started_at' => null,
@@ -217,6 +255,13 @@ class DeviceClaimService
                 );
             }
 
+            if ($deviceId !== null) {
+                $this->assertRouterDeviceBelongsToSite(
+                    $deviceId,
+                    (int) $lockedSubscription->site_id
+                );
+            }
+
             $snapshot = $lockedSubscription->package_snapshot ?? [];
             $deviceLimit = (int) ($snapshot['device_limit'] ?? 0);
 
@@ -277,6 +322,30 @@ class DeviceClaimService
                 'status' => 'pending',
             ]);
         }, 3);
+    }
+
+    /**
+     * A network session may only bind to a router registered at
+     * the same site as its subscription.
+     */
+    private function assertRouterDeviceBelongsToSite(
+        int $deviceId,
+        int $siteId
+    ): void {
+        $device = Device::query()
+            ->whereKey($deviceId)
+            ->lockForUpdate()
+            ->first();
+
+        if (
+            ! $device ||
+            (int) $device->site_id !== $siteId ||
+            $device->device_type !== 'router'
+        ) {
+            throw new InvalidArgumentException(
+                'The router device is invalid or does not belong to this site.'
+            );
+        }
     }
 
     /**

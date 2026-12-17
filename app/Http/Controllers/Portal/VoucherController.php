@@ -257,11 +257,14 @@ class VoucherController extends Controller
 
                 $subscription = $redemption['subscription'];
 
-                // Claim the actual client device using trusted captured Omada details.
+                // Claim the client using its trusted portal identity and router binding.
                 $wifiSession = $deviceClaimService->claim(
                     $redemption['access_token'],
                     $lockedContext->client_mac,
-                    $lockedContext->client_ip
+                    $lockedContext->client_ip,
+                    ($lockedContext->provider ?: 'omada') === 'mikrotik'
+                        ? (int) $lockedContext->device_id
+                        : null
                 );
 
                 $voucherRedemption = VoucherRedemption::query()
