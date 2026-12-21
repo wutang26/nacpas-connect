@@ -4,21 +4,24 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
-use App\Models\Payment;
-use App\Models\Site;
-use App\Models\WifiPortalContext;
 use App\Models\NetworkCommand;
 use App\Models\NetworkIntegration;
+use App\Models\Payment;
+use App\Models\Site;
+use App\Models\Subscription;
+use App\Models\WifiPortalContext;
 use App\Models\WifiSession;
+use App\Models\WifiSessionCredential;
+use App\Services\Network\NetworkCommandService;
 use App\Services\Payments\FastLipaNetworkFulfillment;
 use App\Services\Payments\FastLipaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -69,11 +72,11 @@ class PaymentController extends Controller
         );
 
         if (str_starts_with($phone, '0')) {
-            $phone = '+255' . substr($phone, 1);
+            $phone = '+255'.substr($phone, 1);
         } elseif (str_starts_with($phone, '255')) {
-            $phone = '+' . $phone;
+            $phone = '+'.$phone;
         } elseif (preg_match('/^[67][0-9]{8}$/', $phone)) {
-            $phone = '+255' . $phone;
+            $phone = '+255'.$phone;
         }
 
         $phoneValidation = Validator::make(
@@ -85,8 +88,7 @@ class PaymentController extends Controller
                 ],
             ],
             [
-                'phone.regex' =>
-                    'Tafadhali ingiza namba sahihi ya simu ya Tanzania.',
+                'phone.regex' => 'Tafadhali ingiza namba sahihi ya simu ya Tanzania.',
             ]
         );
 
@@ -103,8 +105,7 @@ class PaymentController extends Controller
 
         if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
             throw ValidationException::withMessages([
-                'phone' =>
-                    'Maombi mengi ya malipo yametumwa kwa sasa. Tafadhali subiri dakika moja ujaribu tena.',
+                'phone' => 'Maombi mengi ya malipo yametumwa kwa sasa. Tafadhali subiri dakika moja ujaribu tena.',
             ]);
         }
 
@@ -126,10 +127,9 @@ class PaymentController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if (!$package) {
+            if (! $package) {
                 throw ValidationException::withMessages([
-                    'package_id' =>
-                        'Kifurushi hiki hakipatikani kwa sasa.',
+                    'package_id' => 'Kifurushi hiki hakipatikani kwa sasa.',
                 ]);
             }
 
@@ -141,7 +141,7 @@ class PaymentController extends Controller
              */
             $portalContext = null;
 
-            if (!empty($contextToken)) {
+            if (! empty($contextToken)) {
                 $portalContext = WifiPortalContext::query()
                     ->where('context_token', $contextToken)
                     ->where('site_id', $site->id)
@@ -151,17 +151,16 @@ class PaymentController extends Controller
                     ->lockForUpdate()
                     ->first();
 
-                if (!$portalContext) {
+                if (! $portalContext) {
                     throw ValidationException::withMessages([
-                        'context_token' =>
-                            'Taarifa za kifaa hazijathibitishwa au zimekwisha muda. Tafadhali fungua upya ukurasa wa WiFi.',
+                        'context_token' => 'Taarifa za kifaa hazijathibitishwa au zimekwisha muda. Tafadhali fungua upya ukurasa wa WiFi.',
                     ]);
                 }
 
                 $provider = $portalContext->provider ?: 'omada';
 
                 if ($provider === 'mikrotik') {
-                    $routerIntegration = \App\Models\NetworkIntegration::query()
+                    $routerIntegration = NetworkIntegration::query()
                         ->whereKey($portalContext->network_integration_id)
                         ->where('site_id', $site->id)
                         ->where('provider', 'mikrotik')
@@ -175,8 +174,7 @@ class PaymentController extends Controller
                         ! $routerIntegration
                     ) {
                         throw ValidationException::withMessages([
-                            'context_token' =>
-                                'Router bado haijathibitisha kifaa chako. Subiri uthibitisho kisha ujaribu tena.',
+                            'context_token' => 'Router bado haijathibitisha kifaa chako. Subiri uthibitisho kisha ujaribu tena.',
                         ]);
                     }
                 } elseif (
@@ -191,8 +189,7 @@ class PaymentController extends Controller
                     ! $portalContext->redirect_url
                 ) {
                     throw ValidationException::withMessages([
-                        'context_token' =>
-                            'Taarifa za portal hazijakamilika. Tafadhali fungua upya ukurasa wa WiFi.',
+                        'context_token' => 'Taarifa za portal hazijakamilika. Tafadhali fungua upya ukurasa wa WiFi.',
                     ]);
                 }
             }
@@ -202,8 +199,8 @@ class PaymentController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if (!$customer) {
-                $customer = new Customer();
+            if (! $customer) {
+                $customer = new Customer;
 
                 $customer->forceFill([
                     'site_id' => $site->id,
@@ -216,16 +213,15 @@ class PaymentController extends Controller
 
             if ($customer->status !== 'active') {
                 throw ValidationException::withMessages([
-                    'phone' =>
-                        'Namba hii ya simu imezuiwa kutumia huduma.',
+                    'phone' => 'Namba hii ya simu imezuiwa kutumia huduma.',
                 ]);
             }
 
             $subscriptionReference =
-                'NCP-SUB-' . Str::upper(Str::random(12));
+                'NCP-SUB-'.Str::upper(Str::random(12));
 
             $paymentReference =
-                'NCP-PAY-' . Str::upper(Str::random(12));
+                'NCP-PAY-'.Str::upper(Str::random(12));
 
             /*
              * Generate a secure access token.
@@ -361,14 +357,14 @@ class PaymentController extends Controller
 
         if (
             $appHost &&
-            !in_array(
+            ! in_array(
                 $appHost,
                 ['localhost', '127.0.0.1', '::1'],
                 true
             )
         ) {
             $payload['webhook_url'] =
-                $appUrl . '/api/webhooks/fastlipa';
+                $appUrl.'/api/webhooks/fastlipa';
         }
 
         $payment = Payment::findOrFail($result['payment_id']);
@@ -393,10 +389,10 @@ class PaymentController extends Controller
              * and a valid transaction ID.
              */
             if (
-                !($gatewayResult['successful'] ?? false) ||
-                !is_array($body) ||
-                !($body['status'] ?? false) ||
-                !is_string($tranId) ||
+                ! ($gatewayResult['successful'] ?? false) ||
+                ! is_array($body) ||
+                ! ($body['status'] ?? false) ||
+                ! is_string($tranId) ||
                 $tranId === ''
             ) {
                 DB::transaction(function () use (
@@ -408,7 +404,7 @@ class PaymentController extends Controller
                         ->lockForUpdate()
                         ->first();
 
-                    if (!$lockedPayment) {
+                    if (! $lockedPayment) {
                         return;
                     }
 
@@ -424,8 +420,7 @@ class PaymentController extends Controller
                             'metadata' => array_merge($metadata, [
                                 'payment_initiated' => false,
                                 'initiation_state' => 'rejected',
-                                'gateway_http_status' =>
-                                    $gatewayResult['http_status'] ?? null,
+                                'gateway_http_status' => $gatewayResult['http_status'] ?? null,
                                 'gateway_response' => $body,
                             ]),
                         ]);
@@ -445,10 +440,8 @@ class PaymentController extends Controller
                 Log::warning(
                     'FastLipa rejected payment initiation.',
                     [
-                        'payment_reference' =>
-                            $payment->internal_reference,
-                        'http_status' =>
-                            $gatewayResult['http_status'] ?? null,
+                        'payment_reference' => $payment->internal_reference,
+                        'http_status' => $gatewayResult['http_status'] ?? null,
                     ]
                 );
             } else {
@@ -469,7 +462,7 @@ class PaymentController extends Controller
                         ->lockForUpdate()
                         ->first();
 
-                    if (!$lockedPayment) {
+                    if (! $lockedPayment) {
                         return;
                     }
 
@@ -486,8 +479,7 @@ class PaymentController extends Controller
                             'metadata' => array_merge($metadata, [
                                 'payment_initiated' => true,
                                 'initiation_state' => 'initiated',
-                                'gateway_payment_status' =>
-                                    $gatewayData['payment_status'] ?? 'PENDING',
+                                'gateway_payment_status' => $gatewayData['payment_status'] ?? 'PENDING',
                                 'gateway_response' => $body,
                             ]),
                         ]);
@@ -511,7 +503,7 @@ class PaymentController extends Controller
                         ->first();
 
                     if (
-                        !$lockedPayment ||
+                        ! $lockedPayment ||
                         $lockedPayment->status !== 'pending'
                     ) {
                         return;
@@ -532,10 +524,8 @@ class PaymentController extends Controller
                 Log::error(
                     'Could not update uncertain FastLipa payment state.',
                     [
-                        'payment_reference' =>
-                            $payment->internal_reference,
-                        'exception' =>
-                            class_basename($updateException),
+                        'payment_reference' => $payment->internal_reference,
+                        'exception' => class_basename($updateException),
                     ]
                 );
             }
@@ -543,10 +533,8 @@ class PaymentController extends Controller
             Log::error(
                 'FastLipa payment initiation result is uncertain.',
                 [
-                    'payment_reference' =>
-                        $payment->internal_reference,
-                    'exception' =>
-                        class_basename($exception),
+                    'payment_reference' => $payment->internal_reference,
+                    'exception' => class_basename($exception),
                 ]
             );
         }
@@ -572,7 +560,8 @@ class PaymentController extends Controller
         Request $request,
         Site $site,
         string $reference,
-        FastLipaNetworkFulfillment $fulfillment
+        FastLipaNetworkFulfillment $fulfillment,
+        NetworkCommandService $networkCommandService
     ) {
         abort_if(
             $site->status !== 'active' ||
@@ -585,10 +574,11 @@ class PaymentController extends Controller
             $request->session()->getId()
         );
 
-        $payment = DB::transaction(function () use (
+        $recovery = DB::transaction(function () use (
             $site,
             $reference,
-            $sessionHash
+            $sessionHash,
+            $networkCommandService
         ) {
             $payment = Payment::query()
                 ->where('internal_reference', $reference)
@@ -612,7 +602,7 @@ class PaymentController extends Controller
                 404
             );
 
-            $subscription = \App\Models\Subscription::query()
+            $subscription = Subscription::query()
                 ->whereKey($payment->subscription_id)
                 ->where('site_id', $site->id)
                 ->lockForUpdate()
@@ -724,8 +714,7 @@ class PaymentController extends Controller
                     ->lockForUpdate()
                     ->latest('id')
                     ->get()
-                    ->first(fn ($context) =>
-                        $normalizeMac($context->client_mac) ===
+                    ->first(fn ($context) => $normalizeMac($context->client_mac) ===
                         $normalizeMac($oldContext->client_mac)
                     );
 
@@ -765,7 +754,299 @@ class PaymentController extends Controller
                     'last_error' => null,
                 ]);
 
-                return $payment->fresh();
+                return [
+                    'payment' => $payment->fresh(),
+                    'authorization_retried' => false,
+                ];
+            }
+
+            /*
+             * Recover a definitive MikroTik authorization failure after
+             * HotSpot provisioning was already acknowledged successfully.
+             *
+             * This path reuses the original session, provisioned credential
+             * and failed authorization command. It never provisions again.
+             */
+            $authorizationContexts = WifiPortalContext::query()
+                ->where('payment_id', $payment->id)
+                ->where('subscription_id', $subscription->id)
+                ->where('site_id', $site->id)
+                ->where('provider', 'mikrotik')
+                ->where('authorization_status', 'failed')
+                ->whereNotNull('wifi_session_id')
+                ->whereNotNull('session_hash')
+                ->whereNotNull('identity_verified_at')
+                ->whereNotNull('client_mac')
+                ->whereNotNull('device_id')
+                ->whereNotNull('network_integration_id')
+                ->lockForUpdate()
+                ->get();
+
+            $normalizeMac = static fn ($mac) => strtoupper(
+                str_replace('-', ':', trim((string) $mac))
+            );
+
+            $hasAuthorizationCommand = $authorizationContexts->isNotEmpty()
+                && NetworkCommand::query()
+                    ->whereIn(
+                        'wifi_session_id',
+                        $authorizationContexts->pluck('wifi_session_id')->unique()
+                    )
+                    ->where('command_type', 'authorize_client')
+                    ->exists();
+
+            if ($hasAuthorizationCommand) {
+                $oldContext = $authorizationContexts->sortByDesc('id')->first();
+
+                abort_unless(
+                    hash_equals((string) $oldContext->session_hash, $sessionHash),
+                    409,
+                    'Authorization recovery inahitaji browser session ileile.'
+                );
+
+                $hasConflictingContext = $authorizationContexts->contains(
+                    function ($context) use ($oldContext, $normalizeMac) {
+                        return
+                            (int) $context->wifi_session_id !== (int) $oldContext->wifi_session_id ||
+                            $normalizeMac($context->client_mac) !== $normalizeMac($oldContext->client_mac) ||
+                            (int) $context->device_id !== (int) $oldContext->device_id ||
+                            (int) $context->network_integration_id !== (int) $oldContext->network_integration_id ||
+                            ! hash_equals(
+                                (string) $oldContext->session_hash,
+                                (string) $context->session_hash
+                            );
+                    }
+                );
+
+                abort_if(
+                    $hasConflictingContext,
+                    409,
+                    'Contexts za authorization zina vifaa au sessions tofauti.'
+                );
+
+                abort_unless(
+                    $subscription->status === 'pending' &&
+                    ! $subscription->starts_at &&
+                    ! $subscription->expires_at &&
+                    ! $subscription->activated_at,
+                    409,
+                    'Kifurushi tayari kimeanzishwa au hakiruhusiwi kuanzishwa upya.'
+                );
+
+                $wifiSession = WifiSession::query()
+                    ->whereKey($oldContext->wifi_session_id)
+                    ->where('site_id', $site->id)
+                    ->where('subscription_id', $subscription->id)
+                    ->where('device_id', $oldContext->device_id)
+                    ->where('status', 'pending')
+                    ->whereNull('started_at')
+                    ->whereNull('expires_at')
+                    ->whereNull('ended_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                abort_unless(
+                    $wifiSession &&
+                    $normalizeMac($wifiSession->client_mac) === $normalizeMac($oldContext->client_mac),
+                    409,
+                    'WiFi session ya awali haijathibitishwa.'
+                );
+
+                $credential = WifiSessionCredential::query()
+                    ->where('wifi_session_id', $wifiSession->id)
+                    ->where('site_id', $site->id)
+                    ->where('network_integration_id', $oldContext->network_integration_id)
+                    ->where('username', $normalizeMac($oldContext->client_mac))
+                    ->where('browser_session_hash', $sessionHash)
+                    ->where('status', 'provisioned')
+                    ->whereNotNull('provisioned_at')
+                    ->whereNull('revoked_at')
+                    ->whereNull('consumed_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                abort_unless(
+                    $credential &&
+                    WifiSessionCredential::query()
+                        ->where('wifi_session_id', $wifiSession->id)
+                        ->count() === 1,
+                    409,
+                    'Credential iliyoprovisioniwa haijathibitishwa au kuna credentials nyingi.'
+                );
+
+                $provisionCommands = NetworkCommand::query()
+                    ->where('wifi_session_id', $wifiSession->id)
+                    ->where('site_id', $site->id)
+                    ->where('network_integration_id', $oldContext->network_integration_id)
+                    ->where('command_type', 'provision_hotspot_user')
+                    ->lockForUpdate()
+                    ->get();
+
+                abort_unless(
+                    $provisionCommands->count() === 1,
+                    409,
+                    'Provisioning command haipo au kuna commands nyingi.'
+                );
+
+                $provisionCommand = $provisionCommands->first();
+                $provisionResponse = is_array($provisionCommand->response)
+                    ? $provisionCommand->response
+                    : [];
+
+                abort_unless(
+                    $provisionCommand->status === 'succeeded' &&
+                    ($provisionResponse['outcome'] ?? null) === 'succeeded' &&
+                    ($provisionResponse['provisioned'] ?? false) === true &&
+                    $normalizeMac($provisionResponse['client_mac'] ?? '') === $normalizeMac($oldContext->client_mac),
+                    409,
+                    'Router provisioning ACK haijathibitishwa.'
+                );
+
+                $authorizationCommands = NetworkCommand::query()
+                    ->where('wifi_session_id', $wifiSession->id)
+                    ->where('site_id', $site->id)
+                    ->where('network_integration_id', $oldContext->network_integration_id)
+                    ->where('command_type', 'authorize_client')
+                    ->lockForUpdate()
+                    ->get();
+
+                abort_unless(
+                    $authorizationCommands->count() === 1,
+                    409,
+                    'Authorization command haipo au kuna commands nyingi.'
+                );
+
+                $authorizationCommand = $authorizationCommands->first();
+                $authorizationResponse = is_array($authorizationCommand->response)
+                    ? $authorizationCommand->response
+                    : [];
+
+                $authorizationPayload = is_array($authorizationCommand->payload)
+                    ? $authorizationCommand->payload
+                    : [];
+
+                abort_unless(
+                    $authorizationCommand->status === 'failed' &&
+                    ($authorizationResponse['outcome'] ?? null) === 'failed' &&
+                    $authorizationCommand->executed_at !== null &&
+                    (int) $authorizationCommand->attempts > 0 &&
+                    (int) $authorizationCommand->site_id === (int) $site->id &&
+                    (int) $authorizationCommand->network_integration_id === (int) $oldContext->network_integration_id &&
+                    (int) $authorizationCommand->device_id === (int) $oldContext->device_id &&
+                    $normalizeMac($authorizationCommand->target_mac) === $normalizeMac($oldContext->client_mac) &&
+                    (int) ($authorizationPayload['wifi_session_id'] ?? 0) === (int) $wifiSession->id &&
+                    $normalizeMac($authorizationPayload['client_mac'] ?? '') === $normalizeMac($oldContext->client_mac) &&
+                    (string) ($authorizationPayload['client_ip'] ?? '') === (string) $wifiSession->client_ip,
+                    409,
+                    'Authorization command haijathibitishwa kuwa ya kifaa na session hii.'
+                );
+
+                abort_if(
+                    NetworkCommand::query()
+                        ->where('wifi_session_id', $wifiSession->id)
+                        ->where('command_type', 'disconnect_client')
+                        ->exists(),
+                    409,
+                    'Kuna disconnect command. Msimamizi anahitaji kukagua.'
+                );
+
+                abort_if(
+                    WifiPortalContext::query()
+                        ->where('payment_id', $payment->id)
+                        ->whereIn('authorization_status', [
+                            'queued',
+                            'authorizing',
+                            'unknown',
+                            'authorized',
+                        ])
+                        ->exists(),
+                    409,
+                    'Kuna authorization attempt ambayo hali yake haijathibitishwa.'
+                );
+
+                $freshContexts = WifiPortalContext::query()
+                    ->where('site_id', $site->id)
+                    ->where('provider', 'mikrotik')
+                    ->where('session_hash', $sessionHash)
+                    ->whereNull('payment_id')
+                    ->whereNull('subscription_id')
+                    ->whereNull('wifi_session_id')
+                    ->where('context_status', 'captured')
+                    ->where('authorization_status', 'not_started')
+                    ->whereNotNull('identity_verified_at')
+                    ->where('device_id', $oldContext->device_id)
+                    ->where('network_integration_id', $oldContext->network_integration_id)
+                    ->where('expires_at', '>', now())
+                    ->lockForUpdate()
+                    ->latest('id')
+                    ->get();
+
+                $freshContext = $freshContexts->first(
+                    fn ($context) => $normalizeMac($context->client_mac) ===
+                        $normalizeMac($oldContext->client_mac)
+                );
+
+                abort_unless(
+                    $freshContext,
+                    409,
+                    'Fungua captive portal kupitia kifaa kilekile na uthibitishe identity tena.'
+                );
+
+                abort_unless(
+                    filter_var($freshContext->client_ip, FILTER_VALIDATE_IP),
+                    409,
+                    'IP address ya kifaa haijathibitishwa.'
+                );
+
+                $integration = NetworkIntegration::query()
+                    ->whereKey($freshContext->network_integration_id)
+                    ->where('site_id', $site->id)
+                    ->where('provider', 'mikrotik')
+                    ->where('status', 'active')
+                    ->where('router_device_id', $freshContext->device_id)
+                    ->first();
+
+                abort_unless(
+                    $integration,
+                    409,
+                    'MikroTik integration haijathibitishwa.'
+                );
+
+                // Renew only the short provisioning lease. Package time
+                // remains unstarted until a verified authorization ACK.
+                $wifiSession->update([
+                    'client_ip' => $freshContext->client_ip,
+                    'provisioning_expires_at' => now()->addMinutes(20),
+                ]);
+
+                $freshContext->update([
+                    'payment_id' => $payment->id,
+                    'subscription_id' => $subscription->id,
+                    'wifi_session_id' => $wifiSession->id,
+                    'context_status' => 'attached',
+                    'authorization_status' => 'queued',
+                    'last_error' => null,
+                ]);
+
+                // NetworkCommandService rearms the existing failed command.
+                // The checks above prevent pending/unknown/succeeded commands
+                // or a second authorization from being sent.
+                $retriedCommand = $networkCommandService->authorizeClient(
+                    $integration,
+                    $wifiSession->fresh()
+                );
+
+                abort_unless(
+                    (int) $retriedCommand->id === (int) $authorizationCommand->id &&
+                    $retriedCommand->status === 'pending',
+                    409,
+                    'Authorization command iliyopo haikuweza kurejeshwa salama.'
+                );
+
+                return [
+                    'payment' => $payment->fresh(),
+                    'authorization_retried' => true,
+                ];
             }
 
             // The original paid context establishes the device identity.
@@ -955,7 +1236,6 @@ class PaymentController extends Controller
                 'MikroTik integration haijathibitishwa.'
             );
 
-
             $canRearm =
                 (
                     $subscription->status === 'active' &&
@@ -1003,17 +1283,32 @@ class PaymentController extends Controller
                 'last_error' => null,
             ]);
 
-            return $payment->fresh();
+            return [
+                'payment' => $payment->fresh(),
+                'authorization_retried' => false,
+            ];
         }, 3);
 
-        $result = $fulfillment->fulfill($payment);
+        $payment = $recovery['payment'];
 
-        if (!($result['success'] ?? false)) {
-            Log::warning(
-                'FastLipa recovery fulfillment did not complete.',
+        if (! ($recovery['authorization_retried'] ?? false)) {
+            $result = $fulfillment->fulfill($payment);
+
+            if (! ($result['success'] ?? false)) {
+                Log::warning(
+                    'FastLipa recovery fulfillment did not complete.',
+                    [
+                        'payment_reference' => $reference,
+                        'result_status' => $result['status'] ?? 'unknown',
+                    ]
+                );
+            }
+        } else {
+            Log::info(
+                'FastLipa failed authorization command safely rearmed.',
                 [
                     'payment_reference' => $reference,
-                    'result_status' => $result['status'] ?? 'unknown',
+                    'payment_id' => $payment->id,
                 ]
             );
         }
@@ -1120,20 +1415,15 @@ class PaymentController extends Controller
                 'phone' => $payment->phone,
                 'status' => $payment->status,
 
-                'initiation_state' =>
-                    $metadata['initiation_state'] ?? 'unknown',
+                'initiation_state' => $metadata['initiation_state'] ?? 'unknown',
 
-                'payment_initiated' =>
-                    (bool) ($metadata['payment_initiated'] ?? false),
+                'payment_initiated' => (bool) ($metadata['payment_initiated'] ?? false),
 
-                'gateway_payment_status' =>
-                    $metadata['gateway_payment_status'] ?? null,
+                'gateway_payment_status' => $metadata['gateway_payment_status'] ?? null,
 
-                'verified_by_fastlipa' =>
-                    (bool) ($metadata['verified_by_fastlipa'] ?? false),
+                'verified_by_fastlipa' => (bool) ($metadata['verified_by_fastlipa'] ?? false),
 
-                'recovery_available' =>
-                    $payment->provider === 'fastlipa' &&
+                'recovery_available' => $payment->provider === 'fastlipa' &&
                     $payment->status === 'successful' &&
                     (bool) ($metadata['verified_by_fastlipa'] ?? false) &&
                     ($payment->network_provider ?? null) === 'mikrotik' &&
@@ -1141,20 +1431,15 @@ class PaymentController extends Controller
 
                 'package_name' => $payment->package_name,
 
-                'subscription_reference' =>
-                    $payment->subscription_reference,
+                'subscription_reference' => $payment->subscription_reference,
 
-                'subscription_status' =>
-                    $payment->subscription_status,
+                'subscription_status' => $payment->subscription_status,
 
-                'network_authorization_status' =>
-                    $payment->network_authorization_status ?? 'not_started',
+                'network_authorization_status' => $payment->network_authorization_status ?? 'not_started',
 
-                'network_error' =>
-                    $payment->network_error,
+                'network_error' => $payment->network_error,
 
-                'wifi_session_status' =>
-                    $payment->wifi_session_status,
+                'wifi_session_status' => $payment->wifi_session_status,
 
                 'created_at' => $payment->created_at,
                 'paid_at' => $payment->paid_at,
