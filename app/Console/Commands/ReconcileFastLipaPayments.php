@@ -28,7 +28,7 @@ class ReconcileFastLipaPayments extends Command
         $reference = trim((string) $this->option('reference'));
 
         $this->info(
-            'FastLipa reconciliation mode: ' .
+            'FastLipa reconciliation mode: '.
             ($apply ? 'APPLY' : 'DRY-RUN')
         );
 
@@ -50,48 +50,70 @@ class ReconcileFastLipaPayments extends Command
             );
         }
 
-        $payments = $query
-            ->orderBy('id')
-            ->limit($limit)
-            ->get();
-
-        if ($payments->isEmpty()) {
-            $this->info('No eligible pending FastLipa payments found.');
-            return self::SUCCESS;
-        }
-
+        $payments = collect();
         $checked = 0;
         $skipped = 0;
         $errors = 0;
         $confirmed = 0;
         $fulfillmentPending = 0;
 
-        foreach ($payments as $payment) {
-            $metadata = $payment->metadata ?? [];
-            $reconciliation = $metadata['fastlipa_reconciliation'] ?? [];
-            $lastChecked = $reconciliation['checked_at'] ?? null;
+        // Filter cooldown records before applying the processing limit.
+        // This prevents recently checked payments from starving later payments.
+        $query->chunkById(100, function ($batch) use (
+            &$payments,
+            &$skipped,
+            $limit
+        ) {
+            foreach ($batch as $payment) {
+                $metadata = $payment->metadata ?? [];
+                $reconciliation = $metadata['fastlipa_reconciliation'] ?? [];
+                $lastChecked = $reconciliation['checked_at'] ?? null;
 
-            if ($lastChecked) {
-                try {
-                    if (Carbon::parse($lastChecked)->greaterThan(
-                        now()->subMinutes(2)
-                    )) {
-                        $skipped++;
-                        continue;
+                if ($lastChecked) {
+                    try {
+                        if (Carbon::parse($lastChecked)->greaterThan(
+                            now()->subMinutes(2)
+                        )) {
+                            $skipped++;
+
+                            continue;
+                        }
+                    } catch (Throwable) {
+                        // Invalid cooldown metadata must not permanently block reconciliation.
                     }
-                } catch (Throwable) {
-                    // Invalid cooldown metadata must not permanently block reconciliation.
+                }
+
+                $payments->push($payment);
+
+                if ($payments->count() >= $limit) {
+                    return false;
                 }
             }
 
+            return true;
+        });
+
+        if ($payments->isEmpty()) {
+            $this->info('No eligible pending FastLipa payments found.');
+
+            if ($skipped === 0) {
+                return self::SUCCESS;
+            }
+        }
+
+        foreach ($payments as $payment) {
+            $metadata = $payment->metadata ?? [];
+            $reconciliation = $metadata['fastlipa_reconciliation'] ?? [];
+
             $this->line(
-                "Payment #{$payment->id} | {$payment->internal_reference} | " .
+                "Payment #{$payment->id} | {$payment->internal_reference} | ".
                 "Transaction {$payment->provider_reference} | TZS {$payment->amount}"
             );
 
-            if (!$apply) {
+            if (! $apply) {
                 $this->comment('DRY-RUN: no database changes made.');
                 $checked++;
+
                 continue;
             }
 
@@ -115,7 +137,7 @@ class ReconcileFastLipaPayments extends Command
 
                 $this->line("Result: {$status}");
 
-                if (!($result['success'] ?? false)) {
+                if (! ($result['success'] ?? false)) {
                     $errors++;
                     $this->warn(
                         'Gateway verification failed; payment was not activated.'
@@ -123,7 +145,7 @@ class ReconcileFastLipaPayments extends Command
                 } elseif ($result['payment_confirmed'] ?? false) {
                     $confirmed++;
 
-                    if (!($result['fulfillment_success'] ?? false)) {
+                    if (! ($result['fulfillment_success'] ?? false)) {
                         $fulfillmentPending++;
                         $this->warn(
                             'Payment is confirmed. Network fulfillment remains pending.'
@@ -149,8 +171,8 @@ class ReconcileFastLipaPayments extends Command
         $this->newLine();
 
         $this->info(
-            "Checked: {$checked} | Confirmed: {$confirmed} | " .
-            "Fulfillment pending: {$fulfillmentPending} | " .
+            "Checked: {$checked} | Confirmed: {$confirmed} | ".
+            "Fulfillment pending: {$fulfillmentPending} | ".
             "Skipped (cooldown): {$skipped} | Verification errors: {$errors}"
         );
 

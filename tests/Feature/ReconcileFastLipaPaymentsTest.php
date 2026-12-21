@@ -66,7 +66,7 @@ class ReconcileFastLipaPaymentsTest extends TestCase
             'site_id' => $site->id,
             'customer_id' => $customer->id,
             'package_id' => $package->id,
-            'reference' => 'RECON-SUB-' . uniqid(),
+            'reference' => 'RECON-SUB-'.uniqid(),
             'package_name' => $package->name,
             'amount' => 500,
             'duration_minutes' => 360,
@@ -153,8 +153,7 @@ class ReconcileFastLipaPaymentsTest extends TestCase
             ->once()
             ->with(
                 Mockery::on(
-                    fn ($payment) =>
-                        $payment instanceof Payment
+                    fn ($payment) => $payment instanceof Payment
                         && $payment->id === $fixture['payment']->id
                 ),
                 'FASTLIPA-TEST-001'
@@ -235,6 +234,94 @@ class ReconcileFastLipaPaymentsTest extends TestCase
             'pending',
             $fixture['subscription']->fresh()->status
         );
+    }
+
+    public function test_cooldown_payments_do_not_consume_the_reconciliation_limit(): void
+    {
+        $cooldownMetadata = [
+            'fastlipa_reconciliation' => [
+                'checked_at' => now()->subMinute()->toISOString(),
+                'attempts' => 1,
+            ],
+        ];
+
+        $fixture = $this->createPendingPayment(
+            reference: 'NCP-PAY-COOLDOWN-001',
+            providerReference: 'FASTLIPA-COOLDOWN-001',
+            metadata: $cooldownMetadata
+        );
+
+        for ($i = 2; $i <= 26; $i++) {
+            $suffix = str_pad((string) $i, 3, '0', STR_PAD_LEFT);
+
+            Payment::create([
+                'subscription_id' => $fixture['subscription']->id,
+                'customer_id' => $fixture['customer']->id,
+                'provider' => 'fastlipa',
+                'provider_reference' => "FASTLIPA-COOLDOWN-{$suffix}",
+                'internal_reference' => "NCP-PAY-COOLDOWN-{$suffix}",
+                'phone' => $fixture['customer']->phone,
+                'amount' => 500,
+                'currency' => 'TZS',
+                'status' => 'pending',
+                'metadata' => $cooldownMetadata,
+            ]);
+        }
+
+        $eligiblePayment = Payment::create([
+            'subscription_id' => $fixture['subscription']->id,
+            'customer_id' => $fixture['customer']->id,
+            'provider' => 'fastlipa',
+            'provider_reference' => 'FASTLIPA-ELIGIBLE-027',
+            'internal_reference' => 'NCP-PAY-ELIGIBLE-027',
+            'phone' => $fixture['customer']->phone,
+            'amount' => 500,
+            'currency' => 'TZS',
+            'status' => 'pending',
+            'metadata' => [],
+        ]);
+
+        $confirmation = Mockery::mock(
+            FastLipaPaymentConfirmationService::class
+        );
+
+        $confirmation->shouldReceive('confirm')
+            ->once()
+            ->with(
+                Mockery::on(
+                    fn ($payment) => $payment instanceof Payment
+                        && $payment->id === $eligiblePayment->id
+                ),
+                'FASTLIPA-ELIGIBLE-027'
+            )
+            ->andReturn([
+                'success' => true,
+                'payment_confirmed' => false,
+                'payment_status' => 'pending',
+                'status' => 'gateway_still_pending',
+            ]);
+
+        $this->app->instance(
+            FastLipaPaymentConfirmationService::class,
+            $confirmation
+        );
+
+        $this->artisan('payments:reconcile-fastlipa', [
+            '--apply' => true,
+            '--limit' => 1,
+            '--min-age' => 0,
+        ])
+            ->expectsOutput('FastLipa reconciliation mode: APPLY')
+            ->expectsOutput('Result: gateway_still_pending')
+            ->expectsOutputToContain('Skipped (cooldown): 26')
+            ->assertExitCode(0);
+
+        $this->assertSame(
+            1,
+            $eligiblePayment->fresh()->metadata['fastlipa_reconciliation']['attempts']
+        );
+
+        $this->assertSame('pending', $eligiblePayment->fresh()->status);
     }
 
     public function test_regular_reconciliation_respects_minimum_payment_age(): void
