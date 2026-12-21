@@ -133,6 +133,13 @@ class PaymentController extends Controller
                 ]);
             }
 
+            if ((float) $package->price < 1000) {
+                throw ValidationException::withMessages([
+                    'package_id' =>
+                        'Kiasi cha chini cha malipo ya mtandaoni ni TZS 1,000. Tafadhali chagua kifurushi kingine.',
+                ]);
+            }
+
             /*
              * Validate and lock the Omada portal context.
              *
