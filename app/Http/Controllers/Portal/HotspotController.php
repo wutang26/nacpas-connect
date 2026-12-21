@@ -30,7 +30,6 @@ class HotspotController extends Controller
 
         $packages = $site->packages()
             ->where('is_active', true)
-            ->where('price', '>=', 1000)
             ->orderBy('price')
             ->get([
                 'id',
