@@ -15,9 +15,10 @@ use App\Models\User;
 use App\Models\WifiPortalContext;
 use App\Models\WifiSession;
 use App\Models\WifiSessionCredential;
-use App\Services\Network\WifiSessionCredentialService;
 use App\Services\Network\NetworkCommandService;
+use App\Services\Network\WifiSessionCredentialService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class MikrotikCommandTest extends TestCase
@@ -109,7 +110,7 @@ class MikrotikCommandTest extends TestCase
             'site_id' => $site->id,
             'customer_id' => $customer->id,
             'package_id' => $package->id,
-            'reference' => 'MCT-SUB-' . uniqid(),
+            'reference' => 'MCT-SUB-'.uniqid(),
             'package_name' => $package->name,
             'amount' => 500,
             'duration_minutes' => 60,
@@ -149,7 +150,7 @@ class MikrotikCommandTest extends TestCase
         $fixture = $this->createRouterFixture();
 
         $context = WifiPortalContext::create([
-            'context_token' => (string) \Illuminate\Support\Str::uuid(),
+            'context_token' => (string) Str::uuid(),
             'session_hash' => hash('sha256', 'provisioning-test-browser-session'),
             'site_id' => $fixture['site']->id,
             'network_integration_id' => $fixture['integration']->id,
@@ -313,6 +314,64 @@ class MikrotikCommandTest extends TestCase
         $this->assertSame('active', $fixture['session']->fresh()->status);
     }
 
+    public function test_provisioning_ack_is_committed_when_authorization_command_creation_fails(): void
+    {
+        $fixture = $this->createProvisioningFixture();
+
+        $poll = $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/poll')
+            ->assertOk()
+            ->assertJsonPath('command.command_type', 'provision_hotspot_user');
+
+        $this->mock(NetworkCommandService::class, function ($mock) {
+            $mock->shouldReceive('authorizeClient')
+                ->once()
+                ->andThrow(new \RuntimeException(
+                    'Simulated authorization command creation failure.'
+                ));
+        });
+
+        $this->withToken($fixture['token'])
+            ->postJson('/api/mikrotik/commands/ack', [
+                'command_uuid' => $fixture['command']->command_uuid,
+                'claim_token' => $poll->json('command.claim_token'),
+                'outcome' => 'succeeded',
+                'response' => [
+                    'provisioned' => true,
+                    'username' => $fixture['credential']->username,
+                    'mac_address' => 'AA:BB:CC:DD:EE:01',
+                    'client_mac' => 'AA:BB:CC:DD:EE:01',
+                    'client_ip' => '192.168.10.100',
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('status', 'succeeded')
+            ->assertJsonPath('provisioned', true)
+            ->assertJsonPath('authorization_queued', false);
+
+        $fixture['command']->refresh();
+        $fixture['credential']->refresh();
+        $fixture['context']->refresh();
+
+        $this->assertSame('succeeded', $fixture['command']->status);
+        $this->assertSame('provisioned', $fixture['credential']->status);
+        $this->assertNull($fixture['credential']->consumed_at);
+
+        $this->assertSame('failed', $fixture['context']->authorization_status);
+        $this->assertStringContainsString(
+            'authorization command creation failed',
+            strtolower($fixture['context']->last_error)
+        );
+
+        $this->assertDatabaseMissing('network_commands', [
+            'wifi_session_id' => $fixture['session']->id,
+            'command_type' => 'authorize_client',
+        ]);
+
+        $this->assertSame('pending', $fixture['session']->fresh()->status);
+    }
+
     public function test_provisioning_ack_rejects_a_mismatched_client_mac(): void
     {
         $fixture = $this->createProvisioningFixture();
@@ -458,7 +517,7 @@ class MikrotikCommandTest extends TestCase
         $fixture = $this->createRouterFixture();
 
         $context = WifiPortalContext::create([
-            'context_token' => (string) \Illuminate\Support\Str::uuid(),
+            'context_token' => (string) Str::uuid(),
             'session_hash' => hash('sha256', 'mikrotik-command-test-session'),
             'site_id' => $fixture['site']->id,
             'subscription_id' => $fixture['subscription']->id,
@@ -677,7 +736,6 @@ class MikrotikCommandTest extends TestCase
         $this->assertSame('unknown', $command->fresh()->status);
         $this->assertSame('pending', $fixture['session']->fresh()->status);
     }
-
 
     public function test_successful_disconnect_ack_marks_session_disconnected(): void
     {
@@ -931,8 +989,6 @@ class MikrotikCommandTest extends TestCase
         $this->assertSame('pending', $fixture['session']->fresh()->status);
     }
 
-
-
     public function test_expired_pending_provisioning_session_is_cleaned_up_by_scheduler(): void
     {
         $fixture = $this->createProvisioningFixture();
@@ -964,6 +1020,125 @@ class MikrotikCommandTest extends TestCase
             'failed',
             $fixture['context']->fresh()->authorization_status
         );
+    }
+
+    public function test_expired_pending_session_with_provisioned_credential_is_not_cleaned_up(): void
+    {
+        $fixture = $this->createProvisioningFixture();
+
+        $fixture['subscription']->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $fixture['session']->update([
+            'status' => 'pending',
+            'expires_at' => null,
+            'provisioning_expires_at' => now()->subMinute(),
+            'ended_at' => null,
+        ]);
+
+        // The router has provisioned the HotSpot user, but authorization
+        // has not yet been reconciled. Do not revoke or expire this session.
+        $fixture['credential']->update([
+            'status' => 'provisioned',
+            'provisioned_at' => now(),
+        ]);
+
+        $fixture['command']->update([
+            'status' => 'succeeded',
+            'response' => [
+                'outcome' => 'succeeded',
+                'provisioned' => true,
+                'client_mac' => 'AA:BB:CC:DD:EE:01',
+            ],
+            'executed_at' => now(),
+        ]);
+
+        $this->artisan('wifi-sessions:expire', ['--limit' => 10])
+            ->assertExitCode(0);
+
+        $this->assertSame('pending', $fixture['session']->fresh()->status);
+        $this->assertNull($fixture['session']->fresh()->ended_at);
+
+        $this->assertSame('provisioned', $fixture['credential']->fresh()->status);
+        $this->assertNull($fixture['credential']->fresh()->revoked_at);
+
+        $this->assertSame('succeeded', $fixture['command']->fresh()->status);
+        $this->assertSame(
+            'queued',
+            $fixture['context']->fresh()->authorization_status
+        );
+    }
+
+    private function assertClaimedProvisioningCommandPreventsPendingExpiry(
+        string $commandStatus
+    ): void {
+        $fixture = $this->createProvisioningFixture();
+
+        $fixture['subscription']->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'expires_at' => null,
+            'activated_at' => null,
+        ]);
+
+        $fixture['session']->update([
+            'status' => 'pending',
+            'expires_at' => null,
+            'provisioning_expires_at' => now()->subMinute(),
+            'ended_at' => null,
+        ]);
+
+        $commandUpdates = [
+            'status' => $commandStatus,
+            'attempts' => 1,
+            'claim_token' => null,
+            'claimed_at' => null,
+            'claim_expires_at' => null,
+        ];
+
+        if ($commandStatus === 'processing') {
+            $commandUpdates['claim_token'] = Str::random(64);
+            $commandUpdates['claimed_at'] = now();
+            $commandUpdates['claim_expires_at'] = now()->addMinute();
+        }
+
+        $fixture['command']->update($commandUpdates);
+
+        $this->artisan('wifi-sessions:expire', ['--limit' => 10])
+            ->assertExitCode(0);
+
+        $this->assertSame('pending', $fixture['session']->fresh()->status);
+        $this->assertNull($fixture['session']->fresh()->ended_at);
+
+        $this->assertSame('pending', $fixture['credential']->fresh()->status);
+        $this->assertNull($fixture['credential']->fresh()->revoked_at);
+
+        $this->assertSame($commandStatus, $fixture['command']->fresh()->status);
+        $this->assertSame(1, $fixture['command']->fresh()->attempts);
+
+        $this->assertSame(
+            'queued',
+            $fixture['context']->fresh()->authorization_status
+        );
+    }
+
+    public function test_expired_pending_session_is_not_cleaned_when_provisioning_command_is_processing(): void
+    {
+        $this->assertClaimedProvisioningCommandPreventsPendingExpiry('processing');
+    }
+
+    public function test_expired_pending_session_is_not_cleaned_when_provisioning_command_is_unknown(): void
+    {
+        $this->assertClaimedProvisioningCommandPreventsPendingExpiry('unknown');
+    }
+
+    public function test_expired_pending_session_is_not_cleaned_when_provisioning_command_failed_after_claim(): void
+    {
+        $this->assertClaimedProvisioningCommandPreventsPendingExpiry('failed');
     }
 
     public function test_expired_pending_session_is_not_cleaned_when_authorization_outcome_is_unknown(): void
@@ -1144,11 +1319,10 @@ class MikrotikCommandTest extends TestCase
         );
     }
 
-
     private function createVerificationContext(array $fixture): WifiPortalContext
     {
         return WifiPortalContext::create([
-            'context_token' => (string) \Illuminate\Support\Str::uuid(),
+            'context_token' => (string) Str::uuid(),
             'session_hash' => hash('sha256', 'mikrotik-verification-test-session'),
             'site_id' => $fixture['site']->id,
             'provider' => 'mikrotik',
@@ -1508,5 +1682,4 @@ class MikrotikCommandTest extends TestCase
 
         $this->assertNull($first->wifi_session_id);
     }
-
 }

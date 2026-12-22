@@ -903,7 +903,7 @@ class FastLipaNetworkFulfillmentTest extends TestCase
             ->count());
     }
 
-    public function test_fastlipa_recovery_retries_only_the_failed_authorization_after_provision_ack(): void
+    public function test_fastlipa_recovery_does_not_retry_uncertain_failed_authorization_after_provision_ack(): void
     {
         Queue::fake();
 
@@ -980,6 +980,14 @@ class FastLipaNetworkFulfillmentTest extends TestCase
             'executed_at' => now(),
         ]);
 
+        // A repeated request must not re-arm uncertain authorization.
+        $existingAuthorization = app(NetworkCommandService::class)
+            ->authorizeClient($fixture['integration'], $wifiSession->fresh());
+
+        $this->assertSame($authorizationCommand->id, $existingAuthorization->id);
+        $this->assertSame('failed', $existingAuthorization->status);
+        $this->assertSame(1, $existingAuthorization->attempts);
+
         $fixture['context']->update([
             'authorization_status' => 'failed',
             'last_error' => 'Exact MAC/IP is not present in HotSpot host table.',
@@ -1008,6 +1016,11 @@ class FastLipaNetworkFulfillmentTest extends TestCase
             'expires_at' => now()->addMinutes(30),
         ]);
 
+        $paymentStatusBeforeRecovery = $fixture['payment']->fresh()->status;
+        $originalClientIp = $wifiSession->fresh()->client_ip;
+        $originalProvisioningExpiry = $wifiSession->fresh()
+            ->provisioning_expires_at?->toISOString();
+
         $response = $this
             ->withCookie(
                 config('session.cookie'),
@@ -1019,10 +1032,15 @@ class FastLipaNetworkFulfillmentTest extends TestCase
             ]));
 
         $this->assertSame(
-            302,
+            409,
             $response->getStatusCode(),
             'Authorization recovery response: '.$response->getContent()
         );
+
+        $paymentAfterRecovery = $fixture['payment']->fresh();
+
+        $this->assertSame($paymentStatusBeforeRecovery, $paymentAfterRecovery->status);
+        $this->assertNotNull($paymentAfterRecovery->paid_at);
 
         $this->assertDatabaseHas('subscriptions', [
             'id' => $fixture['subscription']->id,
@@ -1035,12 +1053,13 @@ class FastLipaNetworkFulfillmentTest extends TestCase
         $this->assertDatabaseHas('wifi_sessions', [
             'id' => $wifiSession->id,
             'status' => 'pending',
-            'client_ip' => '192.168.10.192',
+            'client_ip' => $originalClientIp,
             'ended_at' => null,
         ]);
 
-        $this->assertTrue(
-            $wifiSession->fresh()->provisioning_expires_at->isFuture()
+        $this->assertSame(
+            $originalProvisioningExpiry,
+            $wifiSession->fresh()->provisioning_expires_at?->toISOString()
         );
 
         $this->assertDatabaseHas('wifi_session_credentials', [
@@ -1058,25 +1077,25 @@ class FastLipaNetworkFulfillmentTest extends TestCase
 
         $this->assertDatabaseHas('network_commands', [
             'id' => $authorizationCommand->id,
-            'status' => 'pending',
-            'attempts' => 0,
+            'status' => 'failed',
+            'attempts' => 1,
         ]);
 
-        $retriedAuthorization = $authorizationCommand->fresh();
+        $unchangedAuthorization = $authorizationCommand->fresh();
 
-        $this->assertNull($retriedAuthorization->response);
         $this->assertSame(
-            '192.168.10.192',
-            $retriedAuthorization->payload['client_ip']
+            'router_authorization_failed',
+            $unchangedAuthorization->response['reason']
         );
+        $this->assertSame('failed', $unchangedAuthorization->response['outcome']);
 
         $this->assertDatabaseHas('wifi_portal_contexts', [
             'id' => $freshContext->id,
-            'payment_id' => $fixture['payment']->id,
-            'subscription_id' => $fixture['subscription']->id,
-            'wifi_session_id' => $wifiSession->id,
-            'context_status' => 'attached',
-            'authorization_status' => 'queued',
+            'payment_id' => null,
+            'subscription_id' => null,
+            'wifi_session_id' => null,
+            'context_status' => 'captured',
+            'authorization_status' => 'not_started',
         ]);
 
         $this->assertSame(1, WifiSession::query()

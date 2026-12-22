@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\NetworkCommand;
 use App\Models\NetworkIntegration;
+use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\WifiPortalContext;
 use App\Models\WifiSession;
@@ -738,18 +739,22 @@ class MikrotikCommandController extends Controller
                         'executed_at' => now(),
                     ]);
 
-                    $authorizationCommand = $networkCommandService->authorizeClient(
-                        $integration,
-                        $session
-                    );
-
-                    return ['http_status' => 200, 'body' => [
-                        'success' => true,
-                        'status' => 'succeeded',
-                        'provisioned' => true,
-                        'authorization_command_uuid' => $authorizationCommand->command_uuid,
-                        'wifi_session_status' => $session->fresh()->status,
-                    ]];
+                    // Commit the verified provisioning ACK before creating
+                    // the next command. Authorization creation must never roll
+                    // back proof that the router already provisioned the user.
+                    return [
+                        'http_status' => 200,
+                        'body' => [
+                            'success' => true,
+                            'status' => 'succeeded',
+                            'provisioned' => true,
+                            'wifi_session_status' => $session->fresh()->status,
+                        ],
+                        'queue_authorization' => [
+                            'integration_id' => $integration->id,
+                            'session_id' => $session->id,
+                        ],
+                    ];
                 }
 
                 if ($outcome === 'failed' && $credential && $credential->status === 'pending') {
@@ -762,7 +767,7 @@ class MikrotikCommandController extends Controller
                     'status' => $outcome,
                     'response' => [
                         'outcome' => $outcome,
-                        'reason' => 'router_provisioning_' . $outcome,
+                        'reason' => 'router_provisioning_'.$outcome,
                     ],
                     'error_message' => $validated['message']
                         ?? 'Router did not confirm HotSpot provisioning.',
@@ -895,7 +900,7 @@ class MikrotikCommandController extends Controller
                         && (int) $subscription->duration_minutes > 0;
 
                     if ($pendingFastLipa) {
-                        $payment = \App\Models\Payment::query()
+                        $payment = Payment::query()
                             ->where('subscription_id', $subscription->id)
                             ->where('provider', 'fastlipa')
                             ->where('status', 'successful')
@@ -1037,6 +1042,42 @@ class MikrotikCommandController extends Controller
                 'wifi_session_status' => $session?->fresh()->status,
             ]];
         }, 3);
+
+        /*
+         * Provisioning ACK is now committed. Create authorization separately
+         * so a failure here cannot roll back the router's verified work.
+         */
+        if (! empty($result['queue_authorization'])) {
+            $authorization = $result['queue_authorization'];
+
+            try {
+                $authorizationCommand = $networkCommandService->authorizeClient(
+                    NetworkIntegration::query()->findOrFail($authorization['integration_id']),
+                    WifiSession::query()->findOrFail($authorization['session_id'])
+                );
+
+                $result['body']['authorization_command_uuid'] =
+                    $authorizationCommand->command_uuid;
+                $result['body']['authorization_queued'] = true;
+            } catch (\Throwable $exception) {
+                report($exception);
+
+                WifiPortalContext::query()
+                    ->where('wifi_session_id', $authorization['session_id'])
+                    ->where('authorization_status', 'queued')
+                    ->update([
+                        'authorization_status' => 'failed',
+                        'last_error' => 'Provisioning succeeded, but authorization command creation failed. Reconciliation is required.',
+                        'updated_at' => now(),
+                    ]);
+
+                // Return HTTP 200: the router's provisioning ACK was accepted
+                // and committed. Do not ask the router to repeat that operation.
+                $result['body']['authorization_queued'] = false;
+                $result['body']['authorization_error'] =
+                    'Authorization command creation failed. Reconciliation is required.';
+            }
+        }
 
         return response()->json(
             $result['body'],

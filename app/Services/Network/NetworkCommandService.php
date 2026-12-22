@@ -5,10 +5,10 @@ namespace App\Services\Network;
 use App\Jobs\ProcessNetworkCommand;
 use App\Models\NetworkCommand;
 use App\Models\NetworkIntegration;
+use App\Models\WifiPortalContext;
 use App\Models\WifiSession;
 use App\Models\WifiSessionCredential;
 use Illuminate\Database\QueryException;
-use App\Models\WifiPortalContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -36,7 +36,6 @@ class NetworkCommandService
             'disconnect_client'
         );
     }
-
 
     /**
      * Queue creation of a MAC-bound MikroTik HotSpot user.
@@ -255,6 +254,16 @@ class NetworkCommandService
                         return [$existing, false];
                     }
 
+                    // A failed MikroTik authorization ACK does not prove
+                    // that the router did not log in the client. Require
+                    // explicit router reconciliation before retrying.
+                    if (
+                        $integration->provider === 'mikrotik' &&
+                        $commandType === 'authorize_client'
+                    ) {
+                        return [$existing, false];
+                    }
+
                     $existing->update([
                         'site_id' => $session->site_id,
                         'device_id' => $session->device_id,
@@ -340,8 +349,7 @@ class NetworkCommandService
         return $command;
     }
 
-
-        /**
+    /**
      * Ask the registered MikroTik router to verify a captive-portal client.
      *
      * This command deliberately has no wifi_session_id: a session must not
@@ -424,8 +432,7 @@ class NetworkCommandService
                 ->orderByDesc('id')
                 ->get()
                 ->first(
-                    fn (NetworkCommand $command) =>
-                        (int) ($command->payload['context_id'] ?? 0)
+                    fn (NetworkCommand $command) => (int) ($command->payload['context_id'] ?? 0)
                             === (int) $lockedContext->id
                 );
 
@@ -648,5 +655,4 @@ class NetworkCommandService
 
         return $payload;
     }
-
 }

@@ -6,10 +6,9 @@ use App\Models\NetworkCommand;
 use App\Models\WifiPortalContext;
 use App\Models\WifiSession;
 use App\Models\WifiSessionCredential;
+use App\Services\Network\NetworkCommandService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-
-use App\Services\Network\NetworkCommandService;
 use Throwable;
 
 class ExpireWifiSessions extends Command
@@ -42,6 +41,23 @@ class ExpireWifiSessions extends Command
                     ->where('command_type', 'authorize_client')
                     ->whereIn('status', ['processing', 'unknown', 'succeeded']);
             })
+            ->whereDoesntHave('networkCommands', function ($query) {
+                $query
+                    ->where('command_type', 'provision_hotspot_user')
+                    ->where(function ($query) {
+                        $query
+                            ->whereIn('status', ['processing', 'unknown', 'succeeded'])
+                            ->orWhere('attempts', '>', 0)
+                            ->orWhereNotNull('claimed_at')
+                            ->orWhereNotNull('claim_token')
+                            ->orWhereNotNull('claim_expires_at');
+                    });
+            })
+            // A provisioned HotSpot user may still exist on the router.
+            // Do not expire it before router-side cleanup is reconciled.
+            ->whereDoesntHave('credential', function ($query) {
+                $query->where('status', 'provisioned');
+            })
             ->orderBy('id')
             ->limit($limit)
             ->get()
@@ -70,6 +86,35 @@ class ExpireWifiSessions extends Command
                             ->exists();
 
                         if ($uncertainAuthorization) {
+                            return;
+                        }
+
+                        // A claimed provisioning command may already have
+                        // created a HotSpot user/profile on the router.
+                        $uncertainProvisioning = NetworkCommand::query()
+                            ->where('wifi_session_id', $lockedSession->id)
+                            ->where('command_type', 'provision_hotspot_user')
+                            ->where(function ($query) {
+                                $query
+                                    ->whereIn('status', ['processing', 'unknown', 'succeeded'])
+                                    ->orWhere('attempts', '>', 0)
+                                    ->orWhereNotNull('claimed_at')
+                                    ->orWhereNotNull('claim_token')
+                                    ->orWhereNotNull('claim_expires_at');
+                            })
+                            ->exists();
+
+                        if ($uncertainProvisioning) {
+                            return;
+                        }
+
+                        // Recheck under the session lock to close the race
+                        // between candidate selection and credential ACK.
+                        $hasProvisionedCredential = $lockedSession->credential()
+                            ->where('status', 'provisioned')
+                            ->exists();
+
+                        if ($hasProvisionedCredential) {
                             return;
                         }
 
@@ -179,6 +224,7 @@ class ExpireWifiSessions extends Command
 
                     if (! $authorization?->integration) {
                         $skipped++;
+
                         return;
                     }
 
