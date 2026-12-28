@@ -2149,3 +2149,93 @@ html {
         transition: none !important;
     }
 }
+/* =====================================================
+   MOBILE BRAND & NAVIGATION ALIGNMENT
+===================================================== */
+
+@media (max-width: 760px) {
+
+    .welcome-nav-container {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    /* Logo LEFT, brand text RIGHT */
+    .welcome-nav-container .welcome-brand {
+        flex: 1 1 100%;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .welcome-nav-container .welcome-brand img {
+        flex-shrink: 0;
+    }
+
+    .welcome-nav-container .welcome-brand > div {
+        margin-left: auto;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        text-align: right;
+    }
+
+    .welcome-nav-container .welcome-brand strong,
+    .welcome-nav-container .welcome-brand span {
+        text-align: right;
+    }
+
+    /* Actions */
+    .welcome-nav-container .welcome-nav-actions {
+        flex: 1 1 100%;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        position: relative;
+        gap: 8px;
+        margin: 5px 0;
+    }
+
+    /* WiFi Portal LEFT */
+    .welcome-nav-container .nav-portal-link {
+        margin-right: auto;
+    }
+
+    /* Sign In CENTER */
+    .welcome-nav-container .nav-login {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+    }
+
+    /* Get Started RIGHT */
+    .welcome-nav-container .nav-register {
+        margin-left: auto;
+    }
+}
+
+@media (max-width: 360px) {
+
+    .welcome-nav-container .welcome-brand {
+        gap: 8px;
+    }
+
+    .welcome-nav-container .welcome-brand img {
+        width: 100px;
+    }
+
+    .welcome-nav-container .welcome-brand strong {
+        font-size: 12px;
+    }
+
+    .welcome-nav-container .welcome-nav-actions {
+        gap: 6px;
+    }
+}
