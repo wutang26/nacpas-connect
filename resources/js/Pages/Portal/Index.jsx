@@ -799,30 +799,23 @@ export default function Index({
                     </div>
                 </header> */}
 
-                <header className="portal-header">
-    <div className="portal-brand-group">
-        <a href="/" className="portal-logo">
-            <img
-                src="/images/logo.webp"
-                alt={`${platformName} Logo`}
-                className="portal-logo-image"
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-            />
+            <header className="portal-header">
+                <a href="/" className="portal-logo">
+                    <img
+                        src="/images/logo.webp"
+                        alt={`${platformName} Logo`}
+                        className="portal-logo-image"
+                        loading="eager"
+                        decoding="async"
+                        fetchPriority="high"
+                    />
 
-            <div className="portal-logo-text">
-                <strong>{platformName}</strong>
-                <span>{platformTagline}</span>
-            </div>
-        </a>
-
-        <div className="portal-security">
-            <span className="security-dot"></span>
-            Secure Portal
-        </div>
-    </div>
-</header>
+                    <div className="portal-logo-text">
+                        <strong>{platformName}</strong>
+                        <span>{platformTagline}</span>
+                    </div>
+                </a>
+            </header>
 
                 {portalNotifications.length > 0 && (
                     <section

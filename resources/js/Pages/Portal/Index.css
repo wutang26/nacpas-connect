@@ -2625,9 +2625,4 @@
         text-align: right;
     }
 
-    .portal-security {
-        align-self: flex-start;
-        margin-top: 4px;
-        justify-content: flex-start;
-    }
 }
