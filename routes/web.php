@@ -421,7 +421,7 @@ Route::prefix('portal')
             \App\Http\Controllers\Portal\PaymentController::class,
             'checkout'
         ])
-            ->middleware('throttle:10,1')
+            ->middleware('throttle:portal-checkout')
             ->name('checkout');
 
         Route::post('/{site:slug}/redeem-voucher', [

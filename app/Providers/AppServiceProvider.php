@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Models\PlatformSetting;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Http\Request;
+use Illuminate\Cache\RateLimiting\Limit;
+use App\Models\Site;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Vite;
@@ -21,6 +25,27 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         $this->configurePlatformMailer();
+        $this->configurePortalRateLimiting();
+    }
+
+    private function configurePortalRateLimiting(): void
+    {
+        RateLimiter::for('portal-checkout', function (Request $request) {
+            $site = $request->route('site');
+
+            $siteId = $site instanceof Site
+                ? $site->getKey()
+                : (string) $site;
+
+            $sessionId = $request->session()->getId();
+
+            return Limit::perMinute(10)->by(
+                'portal-checkout:'
+                . $siteId
+                . ':'
+                . hash('sha256', $sessionId)
+            );
+        });
     }
 
     private function configurePlatformMailer(): void

@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request as HttpRequest;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\Store;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -133,6 +136,47 @@ class FastLipaCheckoutTest extends TestCase
         });
     }
 
+    public function test_checkout_rate_limit_is_isolated_per_site_and_session(): void
+    {
+        $limiter = RateLimiter::limiter('portal-checkout');
+
+        $this->assertNotNull($limiter);
+
+        $makeRequest = function (string $sessionId) {
+            $request = HttpRequest::create('/portal/test-site/checkout', 'POST');
+
+            $session = new Store(
+                'test',
+                new ArraySessionHandler(120),
+                $sessionId
+            );
+
+            $request->setLaravelSession($session);
+
+            $route = new class {
+                public function parameter($key)
+                {
+                    return $key === 'site' ? 'test-site' : null;
+                }
+            };
+
+            $request->setRouteResolver(fn () => $route);
+
+            return $request;
+        };
+
+        $firstSessionId = str_repeat('a', 40);
+        $secondSessionId = str_repeat('b', 40);
+
+        $first = $limiter($makeRequest($firstSessionId));
+        $second = $limiter($makeRequest($secondSessionId));
+        $sameSession = $limiter($makeRequest($firstSessionId));
+
+        $this->assertSame(10, $first->maxAttempts);
+        $this->assertNotSame($first->key, $second->key);
+        $this->assertSame($first->key, $sameSession->key);
+    }
+
     public function test_checkout_accepts_and_sends_tzs_300_to_fastlipa(): void
     {
         $this->assertCheckoutWorksForAmount(300);
@@ -141,6 +185,65 @@ class FastLipaCheckoutTest extends TestCase
     public function test_checkout_accepts_and_sends_tzs_500_to_fastlipa(): void
     {
         $this->assertCheckoutWorksForAmount(500);
+    }
+
+    public function test_customer_can_checkout_again_in_same_session(): void
+    {
+        config([
+            'services.fastlipa.base_url' => 'https://api.fastlipa.test/v1',
+            'services.fastlipa.api_key' => 'test-api-key',
+            'app.url' => 'http://localhost',
+        ]);
+
+        Http::fake([
+            '*' => Http::sequence()
+                ->push([
+                    'status' => true,
+                    'message' => 'First payment accepted',
+                    'data' => [
+                        'tranID' => 'FL-TEST-FIRST',
+                        'payment_status' => 'PENDING',
+                    ],
+                ], 200)
+                ->push([
+                    'status' => true,
+                    'message' => 'Second payment accepted',
+                    'data' => [
+                        'tranID' => 'FL-TEST-SECOND',
+                        'payment_status' => 'PENDING',
+                    ],
+                ], 200),
+        ]);
+
+        $fixture = $this->createCheckoutFixture(300);
+
+        $url = route('portal.checkout', [
+            'site' => $fixture['site'],
+        ]);
+
+        $payload = [
+            'package_id' => $fixture['package_id'],
+            'phone' => '0712345678',
+        ];
+
+        $firstResponse = $this->post($url, $payload);
+        $firstResponse->assertRedirect();
+
+        $secondResponse = $this->post($url, $payload);
+        $secondResponse->assertRedirect();
+
+        $this->assertDatabaseCount('payments', 2);
+        $this->assertDatabaseCount('subscriptions', 2);
+
+        $this->assertDatabaseHas('payments', [
+            'provider_reference' => 'FL-TEST-FIRST',
+        ]);
+
+        $this->assertDatabaseHas('payments', [
+            'provider_reference' => 'FL-TEST-SECOND',
+        ]);
+
+        Http::assertSentCount(2);
     }
 
     public function test_checkout_rejects_inactive_package(): void
