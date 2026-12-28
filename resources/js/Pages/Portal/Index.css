@@ -2565,3 +2565,69 @@
         font-size: 9px;
     }
 }
+/* =====================================
+   MOBILE PORTAL BRAND ALIGNMENT
+===================================== */
+
+@media (max-width: 700px) {
+    .portal-logo {
+        flex: 1;
+        justify-content: space-between;
+        min-width: 0;
+    }
+
+    .portal-logo-text {
+        margin-left: auto;
+        margin-right: 12px;
+        align-items: flex-end;
+        text-align: right;
+    }
+
+    .portal-logo-text strong,
+    .portal-logo-text span {
+        text-align: right;
+    }
+}
+/* =====================================
+   MOBILE PORTAL BRAND ALIGNMENT
+===================================== */
+
+@media (max-width: 700px) {
+
+    .portal-header {
+        justify-content: flex-start;
+    }
+
+    .portal-brand-group {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        width: 100%;
+    }
+
+    .portal-logo {
+        display: flex;
+        flex: 1;
+        justify-content: space-between;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .portal-logo-text {
+        margin-left: auto;
+        margin-right: 12px;
+        align-items: flex-end;
+        text-align: right;
+    }
+
+    .portal-logo-text strong,
+    .portal-logo-text span {
+        text-align: right;
+    }
+
+    .portal-security {
+        align-self: flex-start;
+        margin-top: 4px;
+        justify-content: flex-start;
+    }
+}
