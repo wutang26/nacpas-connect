@@ -46,6 +46,23 @@ class AppServiceProvider extends ServiceProvider
                 . hash('sha256', $sessionId)
             );
         });
+
+        RateLimiter::for('portal-voucher', function (Request $request) {
+            $site = $request->route('site');
+
+            $siteId = $site instanceof Site
+                ? $site->getKey()
+                : (string) $site;
+
+            $sessionId = $request->session()->getId();
+
+            return Limit::perMinute(10)->by(
+                'portal-voucher:'
+                . $siteId
+                . ':'
+                . hash('sha256', $sessionId)
+            );
+        });
     }
 
     private function configurePlatformMailer(): void

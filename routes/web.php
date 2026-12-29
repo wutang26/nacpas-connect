@@ -428,7 +428,7 @@ Route::prefix('portal')
     \App\Http\Controllers\Portal\VoucherController::class,
     'redeem',
 ])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:portal-voucher')
     ->name('voucher.redeem');
     
         Route::post('/{site:slug}/payment/{reference}/recover', [

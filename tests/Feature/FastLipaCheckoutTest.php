@@ -177,6 +177,56 @@ class FastLipaCheckoutTest extends TestCase
         $this->assertSame($first->key, $sameSession->key);
     }
 
+    public function test_voucher_rate_limit_is_isolated_per_site_and_session(): void
+    {
+        $limiter = RateLimiter::limiter('portal-voucher');
+
+        $this->assertNotNull($limiter);
+
+        $makeRequest = function (string $sessionId, string $siteSlug) {
+            $request = HttpRequest::create(
+                "/portal/{$siteSlug}/redeem-voucher",
+                'POST'
+            );
+
+            $session = new Store(
+                'test',
+                new ArraySessionHandler(120),
+                $sessionId
+            );
+
+            $request->setLaravelSession($session);
+
+            $route = new class($siteSlug) {
+                public function __construct(private string $siteSlug)
+                {
+                }
+
+                public function parameter($key)
+                {
+                    return $key === 'site' ? $this->siteSlug : null;
+                }
+            };
+
+            $request->setRouteResolver(fn () => $route);
+
+            return $request;
+        };
+
+        $sessionA = str_repeat('a', 40);
+        $sessionB = str_repeat('b', 40);
+
+        $first = $limiter($makeRequest($sessionA, 'test-site'));
+        $sameSession = $limiter($makeRequest($sessionA, 'test-site'));
+        $otherSession = $limiter($makeRequest($sessionB, 'test-site'));
+        $otherSite = $limiter($makeRequest($sessionA, 'another-site'));
+
+        $this->assertSame(10, $first->maxAttempts);
+        $this->assertSame($first->key, $sameSession->key);
+        $this->assertNotSame($first->key, $otherSession->key);
+        $this->assertNotSame($first->key, $otherSite->key);
+    }
+
     public function test_checkout_accepts_and_sends_tzs_300_to_fastlipa(): void
     {
         $this->assertCheckoutWorksForAmount(300);
