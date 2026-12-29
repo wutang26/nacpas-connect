@@ -296,6 +296,63 @@ class FastLipaCheckoutTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_fastlipa_global_limit_blocks_sixth_create_request(): void
+    {
+        RateLimiter::clear('fastlipa-create-transactions-global');
+
+        config([
+            'services.fastlipa.base_url' => 'https://api.fastlipa.test/v1',
+            'services.fastlipa.api_key' => 'test-api-key',
+            'app.url' => 'http://localhost',
+        ]);
+
+        $sequence = Http::sequence();
+
+        for ($i = 1; $i <= 5; $i++) {
+            $sequence->push([
+                'status' => true,
+                'message' => 'Payment request accepted',
+                'data' => [
+                    'tranID' => "FL-TEST-LIMIT-{$i}",
+                    'payment_status' => 'PENDING',
+                ],
+            ], 200);
+        }
+
+        Http::fake([
+            '*' => $sequence,
+        ]);
+
+        $fixture = $this->createCheckoutFixture(300);
+
+        $url = route('portal.checkout', [
+            'site' => $fixture['site'],
+        ]);
+
+        $payload = [
+            'package_id' => $fixture['package_id'],
+            'phone' => '0712345678',
+        ];
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post($url, $payload)->assertRedirect();
+        }
+
+        $this->from('/portal/'.$fixture['site'])
+            ->post($url, $payload)
+            ->assertSessionHasErrors('phone');
+
+        $this->assertSame(
+            5,
+            RateLimiter::attempts('fastlipa-create-transactions-global')
+        );
+
+        $this->assertDatabaseCount('payments', 5);
+        $this->assertDatabaseCount('subscriptions', 5);
+
+        Http::assertSentCount(5);
+    }
+
     public function test_checkout_rejects_inactive_package(): void
     {
         $fixture = $this->createCheckoutFixture(300);
